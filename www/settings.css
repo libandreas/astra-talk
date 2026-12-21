@@ -1,0 +1,288 @@
+:is(#settingsdiv, #historydiv, #connect-panel, #settings-button, #history-button, #connect-button) {
+	color-scheme: only light;
+}
+
+#license-key-status {
+	font-weight: normal;
+}
+
+#license-key-status.success + #channel-license-status,
+#license-key-status:not(.success):has(+ #channel-license-status:not([hidden])) {
+	display: none;
+}
+
+#license-key-status.success {
+	color: yellow;
+}
+
+#license-key-status.invalid {
+	color: #ff9a9a;
+}
+
+:is(#settingsdiv, #historydiv, #connect-panel) {
+	display: none;
+	top: var(--top-bar-height);
+	bottom: var(--browser-bottom-inset);
+	left: 0;
+	position: fixed;
+	z-index: 10000;
+	width: 100%;
+	height: auto;
+	animation: fadeInFromNone 0.2s ease-out;
+	overflow-y: auto;
+}
+
+.settings-box {
+	background: rgb(30 30 35 / 96%);
+	border-radius: 0;
+	padding: 20px;
+	position: relative;
+	min-height: 100%;
+	z-index: 122;
+	text-align: left;
+	color: white;
+	height: auto;
+	padding-bottom: 24px;
+	padding-left: 0;
+	padding-right: 0;
+}
+
+:is(#settingsdiv, #historydiv) > .settings-box {
+	padding-top: 1px;
+}
+
+#historydiv > .settings-box {
+	background: rgb(0 0 0 / 96%);
+	padding-bottom: 1px;
+}
+
+#historydiv .historybox {
+	padding-right: 9px;
+}
+
+.settings-box a {
+	color: white;
+}
+
+.close-button {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	background: none;
+	border: none;
+	font-size: 25px;
+	line-height: 1;
+	cursor: pointer;
+	transition: color 0.2s;
+	padding: 0;
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.close-button:hover {
+	background-color: var(--chat-background--textarea);
+}
+
+.form-group {
+	margin-bottom: 9px;
+}
+
+.settings-section h3 {
+	margin-top: 0;
+	color: white;
+	border-bottom: 1px solid var(--chat-background--textarea);
+	padding-bottom: 10px;
+}
+
+.form-group label {
+	display: block;
+	margin-bottom: 5px;
+    font-weight: normal;
+    
+	font-size: 17px;
+}
+
+.checkbox-label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: normal;
+	margin-bottom: 0;
+}
+
+.checkbox-label:not(:last-child) {
+	margin-bottom: 8px;
+}
+
+#parakeet-panel {
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+#parakeet-status,
+#parakeet-current span {
+	white-space: pre-line;
+}
+
+#parakeet-current {
+	margin: 8px 0;
+}
+
+#parakeet-current progress {
+	display: block;
+	width: 100%;
+}
+
+.settings-input {
+	width: 100%;
+	padding: 7px;
+	border-radius: 4px;
+	font-size: 17px;
+	transition: border-color 0.3s;
+	background-color: white;
+	border: 0;
+	color: #2a4cad;
+	font-weight: 400;
+}
+
+.settings-input:focus {
+	border-color: #2a4cad;
+	outline: none;
+}
+
+.button-row {
+	
+	gap: 10px;
+	
+}
+
+:is(#trial-license-screen, #channel-name-prompt) {
+	max-width: 100%;
+	max-height: 100%;
+	margin: 0;
+	color-scheme: only light;
+	border: 0;
+}
+
+:is(#trial-license-screen, #channel-name-prompt) .ufo-login-popup {
+	overflow-wrap: anywhere;
+}
+
+#channel-name-prompt .login-input {
+	margin-bottom: 16px;
+}
+
+:is(#trial-license-screen, #channel-name-prompt) .login-btn {
+	text-align: center;
+}
+
+#license-key-input {
+	-webkit-text-security: disc;
+}
+
+button:not(#connect-panel button) {
+	text-align: left;
+}
+
+:is(#settingsdiv, #historydiv, #connect-panel, .user-profile) .settings-section :is(h4, p, p label, h4 label, .settings-input, button) {
+	font-family: inherit;
+	font-style: inherit;
+	font-size: 17px;
+}
+
+:is(#settingsdiv, #historydiv, #connect-panel, .user-profile) .settings-section :is(p, p label) {
+	font-weight: 400;
+	line-height: 1.5;
+}
+
+.settings-section h4,
+.settings-section h4 label,
+#connect-panel .settings-section #connect-title {
+	font-weight: 700;
+}
+
+.btn {
+	padding: 10px 15px;
+	border: none;
+	border-radius: 4px;
+	cursor: pointer;
+	transition: all 0.3s;
+    font-weight: normal;
+    
+}
+
+.primary-btn {
+	
+	color: #2a4cad;
+    font-weight: normal;
+    
+	display: inline-block;
+	
+	max-width: 100%;
+}
+
+#leave-channel-button:disabled {
+	color: #ccc;
+}
+
+#settingsdiv select.btn.primary-btn {
+	background-color: #fff !important;
+	color: #2a4cad !important;
+	width: 100%;
+	font-size: 17px;
+	font-weight: 400 !important;
+	padding: 7px;
+	border-radius: 4px;
+	border: 0;
+	font-family: inherit;
+	appearance: auto;
+	-webkit-appearance: menulist;
+}
+
+#settingsdiv select.settings-input {
+	background-color: #fff !important;
+	color: #2a4cad !important;
+	font-weight: 400 !important;
+	border: 0;
+	font-family: inherit;
+	appearance: auto;
+	-webkit-appearance: menulist;
+}
+
+#settingsdiv select.btn.primary-btn option {
+	background-color: #fff !important;
+	color: #2a4cad !important;
+	font-weight: 400 !important;
+}
+
+#settingsdiv select.settings-input option {
+	background-color: #fff !important;
+	color: #2a4cad !important;
+	font-weight: 400 !important;
+}
+
+.secondary-btn {
+	background-color: white;
+	color: #2a4cad;
+}
+
+.settings-section h4 {
+	margin-bottom: 15px;
+	color: #fff;
+	font-size: 17px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+	padding-bottom: 8px;
+}
+
+.settings-section h5 {
+	margin-top: 20px;
+	margin-bottom: 10px;
+	color: #ccc;
+	font-size: 17px;
+}
+
+

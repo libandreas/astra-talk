@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en-US" data-input-mode="speech" data-load-diagnostics="1">
+
+<head>
+	<title>Astra Talk</title>
+	<meta property="og:image" content="https://libandreas.github.io/astra-talk/facebook-wallpaper-5.webp">
+    <meta name="description" content="Peer-to-peer live push-to-talk messaging with message history and location sharing, all in one place. Improve your communication today.">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta charset="UTF-8">
+	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+	<script src="mobile-console.js"></script>
+	<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+	<script defer src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
+	<script src="speech-input-5.js"></script>
+
+	<!-- Main scripts -->
+	<script defer src="tab-5.js"></script>
+	<script defer src="view-5.js"></script>
+	<script defer src="peerjs.min.js"></script>
+	<script defer src="../common/errors-handler.js"></script>
+	<script defer src="../service-worker-pwa-ui.js"></script>
+	<script defer src="channel-members.js"></script>
+	<script defer src="history-data.js"></script>
+	<script defer src="profiles.js"></script>
+	<script defer src="channel-files.js"></script>
+	<link rel="stylesheet" href="view-5.css">
+
+	<!-- Tools -->
+	<script defer src="user-actions.js"></script>
+	<script defer src="tab-shared-5.js"></script>
+	<script defer src="../common/message-manager-trial.js"></script>
+
+	<!-- Storage adapter for unified storage interface -->
+	<script src="../common/storage-adapter-opfs.js"></script>
+	<script defer src="sp-history.js"></script>
+	<script defer src="channel-player.js?v=quiet-beep-2"></script>
+	<script defer src="parakeet-5.js"></script>
+	<script defer src="transcript-peers.js"></script>
+	<script defer src="welcome.js"></script>
+
+	<!-- Core messages-->
+	<script defer src="sp.js"></script>
+	<script defer src="file-view-download.js"></script>
+	<script defer src="sp-clear.js"></script>
+
+	<!-- Settings styles -->
+	<link rel="stylesheet" href="settings.css">
+
+	<!-- Error Handler -->
+	<script async src="../common/functions.js"></script>
+	<link rel="stylesheet" href="../common/errors-handler.css">
+
+	<!-- Initial load extension and ui setup -->
+	<script defer src="load-5.js"></script>
+
+	<!-- Favicon -->
+	<link rel="icon" href="../favicon-5.webp" type="image/webp">
+	<link rel="icon" href="../favicon-5-192.png" type="image/png">
+	<link rel="shortcut icon" href="../favicon-5-192.png" type="image/png">
+	<link rel="apple-touch-icon" href="../favicon-5-192.png">
+
+	<!-- Speak UI-->
+	<script defer src="speak-sk.js"></script>
+	<script src="browser-image-compression.js"></script>
+
+	<!-- Not in Chrome Build Start -->
+	<link rel="manifest" href="../manifest-5.webmanifest" crossorigin="use-credentials">
+	<!-- Not in Chrome Build End -->
+</head>
+
+<body class="with-chat" id="chat-body">
+	<!-- Drop box -->
+	<div id="drop-screen"></div>
+
+<div id="trial-license-screen" class="ufo-login-overlay" role="dialog" aria-modal="true" aria-labelledby="trial-license-title" lang="en" hidden>
+ <div class="ufo-login-popup">
+  <div class="ufo-login-header">
+   <div class="ufo-error-icon" aria-hidden="true">&#128273;</div>
+   <h3 id="trial-license-title" class="ufo-login-title"></h3>
+   <p>Other members don’t need to enter a key.</p>
+  </div>
+  <div class="ufo-login-buttons">
+   <div class="ufo-login-main-buttons">
+    <button type="button" data-usage-submit-license class="login-btn white" style="width:100%;max-width:none"><span aria-hidden="true">🔑</span> Enter a License</button>
+   </div>
+  </div>
+  <div class="ufo-login-header">
+   <p>The license key provides permanent access and free updates.</p>
+  </div>
+  <button type="button" id="close-trial-license" class="ufo-login-close close-popup" aria-label="Close">&#10060;</button>
+ </div>
+</div>
+
+
+
+
+	<dialog id="channel-name-prompt" class="ufo-login-overlay" aria-labelledby="name-prompt-title" aria-describedby="name-prompt-description">
+		<form class="ufo-login-popup">
+			<div class="ufo-login-header">
+				<div class="ufo-error-icon" aria-hidden="true">👤</div>
+				<h3 id="name-prompt-title" class="ufo-login-title"><label for="channel-display-name">Enter your name</label></h3>
+				<p id="name-prompt-description">Choose how other members see you in this channel.</p>
+			</div>
+			<input id="channel-display-name" class="login-input" autocomplete="nickname" placeholder="e.g. Andreas" required pattern=".*\S.*" autofocus>
+			<p role="alert" hidden></p>
+			<div class="ufo-login-main-buttons">
+				<button type="submit" class="login-btn white">Save name</button>
+			</div>
+			<button type="button" class="ufo-login-close close-button" aria-label="Close">❌</button>
+		</form>
+	</dialog>
+
+	<div id="historydiv" style="display:none">
+		<div class="settings-box">
+			<div class="historybox">
+				<form id="rename-channel-form" class="settings-section" hidden>
+					<h4><label for="current-channel-name">Channel name</label></h4>
+					<div class="form-group"><input id="current-channel-name" class="settings-input" required></div>
+					<div class="button-row"><button class="btn primary-btn" type="submit">Rename Channel</button></div>
+				</form>
+				<section class="settings-section" aria-labelledby="leave-channel-heading">
+					<h4 id="leave-channel-heading">Leave Channel</h4>
+					<p>Leaving a channel deletes its history from this device.</p>
+					<div class="button-row">
+						<button type="button" id="leave-channel-button" class="btn primary-btn" disabled>Remove me from <span id="leave-channel-title">channel</span></button>
+					</div>
+				</section>
+				<div class="settings-section">
+					<h4 id="channel-memberships-heading">Select Channel</h4>
+					<p>Select a channel to continue the conversation.</p>
+				</div>
+				<div id="channel-history-list" role="group" aria-labelledby="channel-memberships-heading"></div>
+				<form id="new-group-form" class="settings-section" aria-labelledby="new-group-heading">
+					<h4 id="new-group-heading">Create New Channel</h4>
+					<div class="form-group">
+						<p><label for="new-group-title">Enter a name for your channel.</label></p>
+						<input type="text" id="new-group-title" class="settings-input" placeholder="e.g. Morning Shift" required pattern=".*\S.*">
+					</div>
+					<div class="button-row">
+						<button type="submit" id="new-group-button" class="btn primary-btn">Create New Channel</button>
+					</div>
+				</form>
+			</div>
+		</div>
+	</div>
+
+	<!-- Combined Settings box -->
+	<div id="settingsdiv">
+		<div class="settings-box">
+			<div class="historybox">
+				<form class="settings-section">
+					<h4>Username / Name</h4>
+					<div class="form-group">
+						<p><label for="chat-username">Your name in this channel.</label></p>
+						<input type="text" id="chat-username" class="settings-input" autocomplete="nickname" placeholder="e.g. Ismini Markou">
+					</div>
+					<div class="form-group">
+						<p><label for="vehicle-type">Vehicle / Role</label></p>
+						<input type="text" id="vehicle-type" class="settings-input" placeholder="e.g. Truck No. 1">
+					</div>
+					<div class="button-row"><button type="submit" id="save-chat-username" class="btn primary-btn">Save profile details</button></div>
+				</form>
+
+				<!-- Default Language Section -->
+				<div class="settings-section">
+					<h4>Default language</h4>
+					<div class="form-group">
+						<select id="chat-language" name="chat-language" class="settings-input" aria-describedby="chat-language-description">
+							<option value="auto">Automatic</option>
+							<option value="ar-SA">Arabic</option>
+							<option value="bn-IN">Bengali</option>
+							<option value="cs-CZ">Czech</option>
+							<option value="da-DK">Danish</option>
+							<option value="nl-NL">Dutch</option>
+							<option value="en-GB">English (UK)</option>
+							<option value="en-US">English (US)</option>
+							<option value="fi-FI">Finnish</option>
+							<option value="fr-FR">French</option>
+							<option value="de-DE">German</option>
+							<option value="el-GR">Greek</option>
+							<option value="he-IL">Hebrew</option>
+							<option value="hi-IN">Hindi</option>
+							<option value="hu-HU">Hungarian</option>
+							<option value="id-ID">Indonesian</option>
+							<option value="it-IT">Italian</option>
+							<option value="ja-JP">Japanese</option>
+							<option value="ko-KR">Korean</option>
+							<option value="no-NO">Norwegian</option>
+							<option value="pl-PL">Polish</option>
+							<option value="pt-BR">Portuguese (Brazil)</option>
+							<option value="pt-PT">Portuguese (Portugal)</option>
+							<option value="ro-RO">Romanian</option>
+							<option value="ru-RU">Russian</option>
+							<option value="zh-CN">Simplified Chinese</option>
+							<option value="es-MX">Spanish (Mexico)</option>
+							<option value="es-ES">Spanish (Spain)</option>
+							<option value="sv-SE">Swedish</option>
+							<option value="th-TH">Thai</option>
+							<option value="zh-TW">Traditional Chinese</option>
+							<option value="tr-TR">Turkish</option>
+							<option value="vi-VN">Vietnamese</option>
+						</select>
+						<p id="chat-language-description">Choose the spoken language for transcription. On Automatic, NoteTakers detects the language and Web Speech uses the browser language. Parakeet always detects the language.</p>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h4><label for="chat-theme">Theme</label></h4>
+					<div class="form-group">
+						<select id="chat-theme" class="settings-input">
+							<option value="system">Device default</option>
+							<option value="light">Light</option>
+							<option value="dark">Dark</option>
+						</select>
+					</div>
+				</div>
+
+
+				<section class="settings-section" id="license-settings">
+					<h4><label for="license-key-input">License</label></h4>
+					<div class="form-group">
+						<input type="text" id="license-key-input" class="settings-input" autocomplete="off" spellcheck="false" placeholder="Enter a license key">
+						<p>Status: <span id="license-key-status" role="status" data-usage-text="The trial hasn’t started yet.">The trial hasn’t started yet.</span><span id="channel-license-status" role="status" hidden></span></p>
+					</div>
+				</section>
+
+				<section class="settings-section" aria-labelledby="transcription-heading">
+					<h4 id="transcription-heading">Audio transcription settings</h4>
+					<div class="form-group" role="radiogroup" aria-labelledby="transcription-heading" aria-describedby="transcription-description">
+						<p id="transcription-description">Choose your preferred transcription engine. Use the Web Speech API only on a computer.</p>
+						<label class="checkbox-label"><input type="radio" name="transcription-engine" value="notetakers" checked aria-describedby="notetakers-description"> NoteTakers (Cloud)</label>
+						<label class="checkbox-label"><input type="radio" name="transcription-engine" value="web-speech"> Web Speech API (SpeechRecognition)</label>
+						<label class="checkbox-label"><input type="radio" name="transcription-engine" value="parakeet-tdt-0.6b-v3"> NVIDIA Parakeet TDT 0.6B v3 Ultra</label>
+						<!-- <label class="checkbox-label"><input type="radio" name="transcription-engine" value="omnilingual-asr-ctc-300m"> Omnilingual ASR CTC 300M</label> -->
+					</div>
+					<div id="parakeet-panel" class="form-group" hidden>
+						<p id="parakeet-status" role="status"></p>
+						<div id="parakeet-current" hidden>
+							<progress></progress>
+							<span></span>
+						</div>
+						<button type="button" class="btn secondary-btn" hidden>Retry</button>
+						<p><a href="https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx" target="_blank" rel="noopener">Parakeet Ultra</a> by Olicorne, based on NVIDIA Parakeet and Moondream Ultra. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+					</div>
+					<div id="notetakers-info" class="form-group">
+						<p id="notetakers-description">NoteTakers receives recordings that need transcription, including other members’ recordings from channel history. It allows 10 requests per IP address per day.</p>
+						<p>If NoteTakers fails, computers switch to Web Speech API. Phones and tablets keep using NoteTakers for the next recording.</p>
+					</div>
+				</section>
+
+				<details class="settings-section" id="debug-settings">
+					<summary class="btn secondary-btn">Debug settings</summary>
+					<p id="document-load-status" role="status">index-5.html load source unknown.</p>
+					<label for="channel-playback-mode" style="display: block; margin-block: 8px 4px;">Channel audio playback</label>
+					<select id="channel-playback-mode" class="settings-input" style="margin-bottom: 8px;">
+						<option value="hybrid" selected>Direct audio with silent media controls</option>
+						<option value="direct">Direct channel audio</option>
+						<option value="media">Audio through media controls</option>
+						<option value="background">Direct channel audio with silent media controls in background</option>
+					</select>
+					<label class="checkbox-label" for="presence-beep" style="margin-bottom: 8px;">
+						<input type="checkbox" id="presence-beep">
+						Play a short sound to help keep the app awake.
+					</label>
+					<p>Enable autoplay to hear incoming push-to-talk audio.</p>
+					<audio id="channel-audio-player" controls loop aria-label="Channel audio" style="display: block; margin-block: 8px;"></audio>
+						<label for="channel-clock-log">Console logs</label>
+						<textarea id="channel-clock-log" class="settings-input" rows="5" readonly></textarea>
+						<button type="button" id="copy-channel-clock" class="btn primary-btn">Copy logs</button>
+						<button type="button" id="clear-worker-cache" class="btn secondary-btn">Clear service worker cache</button>
+					<div class="button-row">
+						<button type="button" id="channel-sample-test" class="btn primary-btn" hidden>Start 40-second WebM test</button>
+						<button type="button" id="enable-channel-audio" class="btn primary-btn">Enable autoplay</button>
+					</div>
+						<a id="channel-sample-file" download="astra-talk-test.webm" hidden>Download test audio</a>
+					<p id="channel-audio-status" role="status" hidden>Autoplay is already enabled on your device.</p>
+					<h4><label for="turn-mode">TURN server settings</label></h4>
+					<div class="form-group">
+						<select id="turn-mode" class="settings-input" aria-describedby="turn-description turn-status">
+							<option value="auto">Automatic</option>
+							<option value="none">None</option>
+							<option value="required">Required</option>
+						</select>
+						<p id="turn-description"></p>
+						<p id="turn-status" role="status"></p>
+					</div>
+				</details>
+
+			</div>
+
+		</div>
+	</div>
+
+	<section id="connect-panel" aria-labelledby="connect-title">
+		<div class="settings-box">
+			<div class="historybox">
+				<section class="settings-section">
+					<h2 id="connect-title">Connect using QR</h2>
+					<p>Scan the QR code with your camera.</p>
+					<img id="computer-qr" alt="Connection QR code" hidden>
+					<div id="connect-peer-details" class="form-group" hidden>
+						<p><label for="connect-url">Open the link below on your computer to join this channel. You can also share the link to invite someone else.</label></p>
+						<div>
+							<input id="connect-url" class="settings-input" type="url" readonly>
+							<button type="button" id="share-connect-url" title="Share channel invitation" aria-label="Share channel invitation">📤</button>
+							<button type="button" id="copy-connect-url" title="Copy link" aria-label="Copy link">📋</button>
+						</div>
+					</div>
+					<p id="computer-status" role="status"></p>
+				</section>
+				<section class="settings-section" style="width: 100%; box-sizing: border-box;">
+					<h2 style="text-align: center;">Connect to another channel</h2>
+					<p style="text-align: center;">Open the camera and scan a channel QR code to join.</p>
+					<button type="button" id="connect-camera-button" class="btn primary-btn" style="width: 100%;">Open camera</button>
+				</section>
+				<section class="settings-section">
+					<h2 style="text-align: center;">Manual Connect</h2>
+					<form id="manual-connect-form">
+						<div class="form-group">
+							<p style="text-align: center;"><label for="manual-connect-url">Paste an invitation link to join a channel.</label></p>
+							<input id="manual-connect-url" class="settings-input" type="url" placeholder="Paste invitation URL" required>
+						</div>
+						<button type="submit" class="btn primary-btn" style="width: 100%;">Connect</button>
+					</form>
+				</section>
+			</div>
+		</div>
+	</section>
+	<div id="container">
+			<div id="top-bar">
+				<button type="button" id="menud" title="Menu / Users" aria-label="Menu / Users" aria-controls="nav" aria-expanded="false"><img src="menu_weather-5.png" width="19" height="19" alt=""><span class="desktop">Menu</span></button>
+				<button type="button" id="menux" title="Close Menu / Users" aria-label="Close Menu / Users" aria-controls="nav" aria-expanded="true">❌<span class="desktop">Menu</span></button>
+				<button type="button" id="history-button" aria-label="Channels" title="Channels">📻<span class="desktop">Channels</span></button>
+				<button type="button" id="settings-button" aria-label="Settings" title="Settings">⚙️<span class="desktop">Settings</span></button>
+				<button type="button" id="share-invitation" aria-label="Connect &amp; Share" title="Connect &amp; Share">📤<span class="desktop">Connect &amp; Share</span></button>
+				<button type="button" id="connect-button" aria-controls="connect-panel" aria-expanded="false" title="Connect Peer" aria-label="Connect Peer">📲<span class="desktop">Connect Peer</span></button>
+			</div>
+			<div id="mobile-block" aria-hidden="true"></div>
+			<ul id="nav" aria-label="Users and menu">
+				<li class="install-app-banner">
+					<button type="button" id="install-astra-talk" disabled>
+						<span aria-hidden="true">⬇️</span> <span class="install-app-label" aria-live="polite">Install App</span>
+						<span class="install-app-description">Install Astra Talk on your device</span>
+					</button>
+				</li>
+				<li class="channel-members"><ul id="channel-member-list" aria-label="Channel members"></ul></li>
+				<!-- <li data-purchase-menu hidden>🔑 Purchase License</li> -->
+			</ul>
+		<form class="col-3" id="chat-form" method="POST" enctype="multipart/form-data">
+			<div id="conversation-bar" role="group" aria-label="Channel navigation">
+				<button type="button" id="conversation-back" title="Open channel map" aria-label="Open channel map">
+					<span aria-hidden="true">🗺️</span>
+					<strong id="conversation-title">New Channel</strong>
+				</button>
+				<input id="conversation-search" type="search" aria-label="Search events" placeholder="Search events" hidden>
+				<button type="button" id="summarize-day" title="Open conversation in ChatGPT" aria-label="Open conversation in ChatGPT">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg>
+				</button>
+				<label class="conversation-date" title="Choose date">
+					<span aria-hidden="true">📅</span>
+					<input type="date" id="conversation-date" aria-label="Choose a conversation date">
+				</label>
+				<button type="button" id="conversation-search-toggle" aria-controls="conversation-search" aria-expanded="false" aria-label="Search" title="Search">🔍</button>
+				<button type="button" id="copy-day" aria-label="Copy conversation" title="Copy conversation">📋</button>
+			</div>
+			<div id="speech-map" role="region" aria-label="Channel map">
+				<div class="map-location-controls" role="group" aria-label="Location" lang="en">
+					<button type="button" disabled>Enable
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>
+					</button>
+					<button type="button" disabled>Disable
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3m0 14v3M2 12h3m14 0h3M7 7a7 7 0 0 0 10 10M10 5.3A7 7 0 0 1 18.7 14M3 3l18 18"/></svg>
+					</button>
+				</div>
+			</div>
+			<div id="chat-input-container" class="" name="chat-input-container">
+				<div id="speech-user-input" role="group" aria-label="Speech User Input">
+					<canvas id="speech-wave" width="512" height="64" aria-hidden="true"></canvas>
+					<span class="speech-input-label">Push to talk</span>
+					<button type="button" id="speech-input-microphone" title="Push to talk" aria-label="Push to talk" aria-pressed="false">
+						<img class="speech-studio-microphone" src="speech-microphone.svg" alt="" draggable="false">
+					</button>
+					<div class="speech-input-actions">
+						<button type="button" title="Open camera" aria-label="Open camera" id="camera-button">
+							<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10" stroke-width="1.5"/><circle cx="12" cy="12" r="7.5" fill="currentColor" stroke="none"/></svg>
+						</button>
+						<button type="button" id="speech-input-edit" title="Type a message" aria-label="Type a message">
+							<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+								<path d="M14 8h35a7 7 0 0 1 7 7v5H44v29a7 7 0 0 1-7 7H11a6 6 0 0 0 6-6V15c0-4-1-6-3-7z" fill="#f8d79b" stroke="#ad7840" stroke-width="2"/>
+								<path d="M44 20v-5a6 6 0 0 1 12 0v5zM5 46h26v4a6 6 0 0 0 6 6H11a6 6 0 0 1-6-6z" fill="#dfb075" stroke="#ad7840" stroke-width="2"/>
+								<path d="M23 21h14M23 28h14M23 35h10" fill="none" stroke="#986938" stroke-width="2.5" stroke-linecap="round"/>
+							</svg>
+						</button>
+					</div>
+				</div>
+				<div id="chat-form-2">
+					<div id="chat-input">
+						<div contenteditable="true" id="user-input" name="user_message" data-placeholder="Write a message..."></div>
+					</div>
+				</div>
+
+				<!-- Hidden file input for attachments -->
+				<input type="file" id="file-input-attachment" multiple>
+
+				<div id="button-container">
+					<button class="send-btn" type="button" id="speech-input-show" title="Push to talk" aria-label="Push to talk">
+						<span style="white-space: nowrap">Push to talk</span>
+						🎙️
+					</button>
+					<label class="send-btn" for="file-input-attachment" id="send-attachment" title="Send Attachment">
+						<span>Attach</span>
+						🖇️
+					</label>
+					<button class="send-btn" type="submit" id="send-button" title="Send Message" name="send">
+						<span>Send</span>
+						👉
+					</button>
+				</div>
+			</div>
+
+			<small id="active-group-date"></small>
+			<div id="start-container" hidden>
+				<div class="agent-intro">
+					<div class="chat-description">
+						<img id="skia-logo" src="../favicon-5.webp" alt="">
+					</div>
+					<div class="extension-notice">
+						<div class="chat-description">
+							<p>No messages or channel events yet.</p>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div id="chat-container">
+
+			</div>
+
+		</form>
+
+	</div>
+	<script data-goatcounter="https://pa-andreas.goatcounter.com/count" src="goatcounter.js"></script>
+</body>
+
+</html>

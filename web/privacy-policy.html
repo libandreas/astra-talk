@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy - Astra Talk</title>
+<meta name="description" content="How Astra Talk shares voice messages, transcripts, files and locations, what channel members can keep and how to remove your local history.">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="contact-theme.css">
+<link rel="icon" href="../favicon-5.webp" type="image/webp">
+<link rel="canonical" href="https://libandreas.github.io/astra-talk/web/privacy-policy.html">
+</head>
+<body class="contact-page">
+<nav class="top-nav"></nav>
+<script defer src="header.js"></script>
+<main class="contact-shell">
+	<section class="contact-card">
+		<div>
+			<div class="contact-kicker">Privacy policy</div>
+			<h1 class="text-1">How Astra Talk handles your information</h1>
+		</div>
+		<article class="html">
+			<p>Last updated <time datetime="2026-12-10">December 10, 2026</time></p>
+			<p>When you speak, send a file or share your location, other members of your channel can receive and keep that information on their devices. The developer does not keep a central archive of your conversations, recordings, documents or location history.</p>
+
+			<h2>Joining a channel</h2>
+			<p>You can join with an invitation link or use your camera to scan a QR code. Share invitations only with people you want in your channel. A new member may receive earlier messages, recordings, files and location updates when the devices synchronize.</p>
+			<p>When the app creates a QR code, it sends the full invitation link, including the code used to join, to <a href="https://goqr.me/api/doc/create-qr-code/">QR Server</a>. The service says it logs the IP address and referring page but does not keep the contents of the QR code.</p>
+
+			<h2>How your devices connect</h2>
+			<p>The app uses peer-to-peer connections to exchange messages, audio and files. A connection service called <a href="https://peerjs.com/docs/">PeerJS</a> helps the devices find each other. It receives network addresses, device and channel identifiers and connection details. When you join, these details can include your invitation code, display name and vehicle information if you entered it.</p>
+			<p>Google helps devices find their public network addresses. Devices connecting directly may see each other’s IP addresses. If a direct connection fails, a PeerJS relay can forward the encrypted traffic. The app uses WebRTC to encrypt voice and data in transit between devices.</p>
+
+			<h2>Voice messages and automatic transcription</h2>
+			<p>When you use Push to talk, the app uses your microphone to send your voice to connected members. Their devices can record the message so they can replay it later. The recording and transcript can stay in the channel history after you stop speaking.</p>
+			<p>Astra Talk first tries to transcribe the recording on your device using the Web Speech API. If your device does not support transcription, Astra Talk automatically routes the transcription request to another device participating in the same channel, provided one is available and supports transcription.</p>
+			<p>Depending on your browser, speech recognition can run locally or send audio to the browser’s online speech recognition service. When another device handles the request, its browser determines where speech recognition runs. If the browser sends audio to an online service, the provider’s privacy policy governs how it processes and retains that audio.</p>
+			<ul>
+				<li><strong>Chrome:</strong> Online recognition sends audio to Google. Supported versions of Chrome also offer local recognition for supported languages when a website requests it.</li>
+				<li><strong>Microsoft Edge:</strong> Online recognition sends audio to Microsoft Azure. Local recognition is available in supported Edge builds when a website requests it.</li>
+				<li><strong>Safari:</strong> Speech recognition uses Apple’s Siri speech engine. Safari does not currently meet Astra Talk’s requirements for transcribing recordings with the Web Speech API.</li>
+				<li><strong>Firefox:</strong> Firefox 160 and later on desktop use a downloaded model to recognize speech locally.</li>
+			</ul>
+			<p>Astra Talk does not request the browser’s local recognition mode. Once local model support is enabled, selecting NVIDIA Parakeet TDT 0.6B v3 or Omnilingual ASR CTC 300M in Settings will transcribe recordings on the device running the selected model. Astra Talk does not run its own online transcription service. The resulting text is shared with the channel and can remain in members’ channel histories.</p>
+			<p>You can change microphone and camera permissions in your browser or device settings.</p>
+
+			<h2>Location sharing and maps</h2>
+			<p>When you open the app, it may ask for location access. If you have already granted permission, sharing can start automatically unless you previously selected <strong>Disable</strong>. Your position can reach members of all connected channels, including channels you are not viewing.</p>
+			<p>The app saves coordinates, the estimated accuracy and the time of each recorded update in channel history. This can show where you were earlier in the day. The app can continue sharing while it runs in the background if your device allows it.</p>
+			<p>Select <strong>Disable</strong> on the map to stop new updates. Select <strong>Enable</strong> to resume. You can also revoke location access in your device settings. Earlier positions may remain in other members’ histories.</p>
+			<p><a href="https://osmfoundation.org/wiki/Privacy_Policy">OpenStreetMap</a> receives your IP address and requests for the map areas you view. If you open a location or request directions in <a href="https://policies.google.com/privacy">Google Maps</a>, Google receives the selected coordinates.</p>
+
+			<h2>Messages, photos and documents</h2>
+			<p>Members can see your display name or device identifier, the time you sent a message and any files you shared. They can save photos and documents on their devices. The app can use your camera to take a photo you choose to share.</p>
+			<p>Devices exchange channel activity, including who joined or left, and information about which devices can transcribe audio. When a device reconnects, it can receive missed messages and request copies of shared files from other members.</p>
+			<p>If you select <strong>Open conversation in ChatGPT</strong>, the app opens <a href="https://openai.com/policies/privacy-policy/">ChatGPT</a> with an excerpt from the selected day’s conversation and a request for a summary. The excerpt is included in the web address and may appear in your browser history.</p>
+
+			<h2>Keeping and deleting your information</h2>
+			<p>Your browser keeps channel history, recordings, shared files, profile information and settings on your device after you close the app.</p>
+			<ul>
+				<li>Choose <strong>Leave Channel</strong> to remove that channel’s history from your device.</li>
+				<li>Clear the site data for ceres-assistant.com in your browser to remove remaining local app data. This can also remove data from other apps you use on the same site.</li>
+				<li>Delete any files or reports you saved separately from the folders where you stored them.</li>
+			</ul>
+			<p>Leaving a channel does not erase copies held by other members. If you use the app at work, ask your organization who can access recordings and location records, how long it keeps them and how to request their removal.</p>
+			<p>Organizations using the app are responsible for informing participants about recording and location sharing, obtaining any required permissions and protecting the records they keep or export.</p>
+
+			<h2>Checking your license</h2>
+			<p>We may periodically check that your license remains valid. If you use a digitally signed license, the app checks the signature on your device. The license key may include the customer’s name, reseller details and the number of computers covered.</p>
+			<p>The app may also contact our servers in the background to register the use of your license. This may involve sending your license key, including any details it contains, so we can monitor use and check whether it stays within the terms of your license.</p>
+			<p>If you use a <a href="https://gumroad.com/privacy">Gumroad</a> license, the app sends the license key and product identifier to Gumroad for verification. Gumroad may return your purchase email for display in Settings. Other devices receive the channel’s license status and coverage period. Your license key stays out of these channel updates.</p>
+
+			<h2>Website requests and usage statistics</h2>
+			<p>Our hosting provider receives your IP address and the requested web address when you open the app. Invitation links can include a channel identifier and access code. Services that deliver app files, including UNPKG, also receive connection details when your browser downloads those files.</p>
+			<p>We use <a href="https://www.goatcounter.com/help/privacy">GoatCounter</a> to count app visits. The app sends the page address without invitation parameters and a random value. GoatCounter can derive approximate location from the IP address. These statistics exclude conversations, recordings and GPS coordinates.</p>
+
+			<h2>Children</h2>
+			<p>The app is designed for work teams and is not intended for children.</p>
+
+			<h2>Changes to this policy</h2>
+			<p>We update this page and the date above when our privacy practices change.</p>
+
+			<h2>Data Controller and Contact</h2>
+			<p><strong>Data Controller:</strong> Andreas Voukelatos<br>
+			<strong>Country:</strong> Greece</p>
+			<p><strong>Email:</strong> <img src="privacy-email.png" alt="Contact email" style="display: inline-block; max-width: 100%; height: auto; vertical-align: middle;"></p>
+			<p>For questions about this privacy policy or to exercise your data protection rights, email the data controller at the address above or use the <a href="https://ceres-assistant.com/web/contact.php">contact form</a>.</p>
+			<p>You can request access to, correction of or deletion of personal information we hold, including details you sent for support. You can also contact your local data protection authority.</p>
+		</article>
+	</section>
+</main>
+<footer></footer>
+</body>
+</html>

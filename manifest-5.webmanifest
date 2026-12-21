@@ -1,0 +1,37 @@
+{
+	"id": "/astra-talk/www/index-5.html",
+	"start_url": "./www/index-5.html",
+	"name": "Astra Talk",
+	"short_name": "Astra Talk",
+	"description": "Peer-to-peer live push-to-talk messaging with message history and location sharing, all in one place. Improve your communication today.",
+	"scope": "./www/index-5.html",
+	"display": "standalone",
+	"icons": [
+		{
+			"src": "./favicon-5-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "./favicon-5-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "./favicon-5-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "maskable"
+		},
+		{
+			"src": "./favicon-5-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	],
+	"lang": "en",
+	"version": "26.9.2"
+}

@@ -1,0 +1,81 @@
+.astra-talk-page .whirlpool-experience-card {
+	--glow-color: rgba(30, 12, 48, 0.24);
+	--accent-soft: #eee7f7;
+	--accent-border: #ded4e9;
+	--accent: #39244e;
+	--quote-color: #8663a6;
+	background: linear-gradient(145deg, var(--accent-soft), var(--card-bg) 70%);
+	border-color: var(--accent-border);
+	box-shadow: 0 3px 10px var(--glow-color);
+}
+
+.astra-talk-page .whirlpool-experience-card h3 {
+	color: var(--accent);
+}
+
+.astra-talk-page .whirlpool-experience-quote {
+	color: var(--quote-color);
+}
+
+.astra-talk-page .product-install-options {
+	--button-bg: #170f24;
+	--button-bg-hover: #593680;
+}
+
+.astra-talk-page .pricing-cta:focus-visible {
+	background: var(--button-bg-hover);
+	outline: 2px solid var(--button-bg-hover);
+	outline-offset: 3px;
+}
+
+.astra-talk-page .pricing-cta:active {
+	transform: translateY(0);
+}
+.astra-talk-page .astra-workflow {
+	margin-top: 0;
+}
+
+.astra-workflow.whirlpool-search-sections .whirlpool-vortex::before {
+	background-image: url("milky-way.svg?v=4");
+	opacity: 0.75;
+}
+
+.astra-workflow .home-models-track {
+	gap: 0;
+}
+
+.astra-workflow .home-models-marquee:is(:hover, :focus-within) .home-models-track {
+	animation-play-state: paused;
+}
+
+.astra-workflow .home-models-track .whirlpool-experiences-group {
+	display: flex;
+	width: max-content;
+	padding: 0 1rem 0 0;
+	gap: 1rem;
+}
+
+.astra-talk-page .astra-workflow .whirlpool-experience-card {
+	width: min(320px, 75vw);
+	background: rgba(255, 255, 255, 0.91);
+	box-shadow: none;
+}
+
+.astra-workflow .whirlpool-experience-card h3 {
+	margin-top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.astra-workflow .home-models-marquee {
+		overflow-x: auto;
+		mask-image: none;
+	}
+
+	.astra-workflow .home-models-track {
+		animation: none;
+	}
+
+	.astra-workflow .home-models-track .whirlpool-experiences-group[aria-hidden] {
+		display: none;
+	}
+}
