@@ -43,7 +43,7 @@ document.getElementById('manual-connect-form').addEventListener('submit', async 
 	if (button.disabled) return;
 	try {
 		const url = new URL(input.value.trim());
-		const app = new URL('index-5.html', location.href);
+		const app = new URL('index.html', location.href);
 		if (url.origin !== app.origin || url.pathname !== app.pathname) throw new Error('Invalid channel invitation.');
 		button.disabled = true;
 		button.textContent = 'Connecting…';
@@ -128,7 +128,7 @@ async function updateConnectQr() {
 		return current;
 	});
 	if (channel !== inviteSessionId) return;
-	const link = new URL('index-5.html', window.location.href);
+	const link = new URL('index.html', window.location.href);
 	link.searchParams.set('pd', peerId);
 	link.searchParams.set('today', inviteSessionId);
 	link.searchParams.set('tk', active.token);

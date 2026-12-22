@@ -1,10 +1,10 @@
 {
-	"id": "/astra-talk/www/index-5.html",
-	"start_url": "./www/index-5.html",
+	"id": "/astra-talk/www/index.html",
+	"start_url": "./www/index.html",
 	"name": "Astra Talk",
 	"short_name": "Astra Talk",
 	"description": "Peer-to-peer live push-to-talk messaging with message history and location sharing, all in one place. Improve your communication today.",
-	"scope": "./www/index-5.html",
+	"scope": "./www/index.html",
 	"display": "standalone",
 	"icons": [
 		{

@@ -45,7 +45,7 @@ async function scanInvitations(version) {
 		if (capturedFrame.hidden && result && /^https?:\/\//i.test(result.text)) {
 			let url;
 			try { url = new URL(result.text); } catch { url = null; }
-			const appUrl = new URL('index-5.html', window.location.href);
+			const appUrl = new URL('index.html', window.location.href);
 			if (url?.origin === appUrl.origin && url.pathname === appUrl.pathname &&
 				/^[a-zA-Z0-9_-]+$/.test(url.searchParams.get('pd') || '') && /^\d{14}$/.test(url.searchParams.get('today'))) {
 				qrFrame.hidden = true;

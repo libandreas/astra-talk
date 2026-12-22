@@ -64,7 +64,7 @@
 			if (!worker?.controller || navigation?.workerStart === 0) {
 				const source = navigation?.deliveryType === 'cache' ? 'loaded from browser cache'
 					: navigation?.transferSize > 0 ? 'loaded online' : 'load source unknown';
-				const message = `index-5.html ${source}.`;
+				const message = `index.html ${source}.`;
 				if (status) status.textContent = message;
 				console.info(`[PWA document] ${message}`);
 				return;
@@ -78,7 +78,7 @@
 			clearTimeout(replyTimer);
 			const report = event.data.report;
 			if (report === 'Offline document | saved files' || report === 'Online document | browser handles downloads') {
-				const message = report.startsWith('Offline') ? 'index-5.html loaded from offline cache.' : 'index-5.html loaded online.';
+				const message = report.startsWith('Offline') ? 'index.html loaded from offline cache.' : 'index.html loaded online.';
 				if (status) status.textContent = message;
 				console.info(`[PWA document] ${message}`);
 			}
