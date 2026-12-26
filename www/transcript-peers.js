@@ -116,8 +116,8 @@ voiceOutput.addEventListener('statechange', () => {
 
 // History and the recording can arrive in either order.
 document.addEventListener('channel-file-saved', async ({ detail: { today, path } }) => {
-	const match = /^\.skia\/transcription\/(\d{14})\/([a-f\d-]{36})\.(?:webm|ogg|m4a|wav)$/i.exec(path);
-	if (!match || match[1] !== today) return;
+	const match = /^\.skia\/transcription\/([a-f0-9]{64})\/([a-f\d-]{36})\.(?:webm|ogg|m4a|wav)$/i.exec(path);
+	if (!match || match[1] !== channelFileId(today)) return;
 	try {
 		const stored = await getStorageData(getChatSessionJsonStorageKey(today));
 		const history = typeof stored === 'string' ? JSON.parse(stored) : stored || [];
@@ -161,7 +161,7 @@ function queueTranscription(today, message, self) {
 			session.failed.add(key);
 		} else if (useNoteTakers || useParakeet || Recognition) {
 			if (Recognition && voiceOutput.state !== 'running') return;
-			const path = `.skia/transcription/${today}/${message.id}.${current.audioExtension}`;
+			const path = `.skia/transcription/${channelFileId(today)}/${message.id}.${current.audioExtension}`;
 			if (message.peerId !== self && !await hasStoredFile(path)) return;
 			if (!pending) {
 				const { added } = await syncConversation(today, [], records => {

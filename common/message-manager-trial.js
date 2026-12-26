@@ -247,13 +247,27 @@ async function validateLicenseKey(licenseKey) {
 		if (didVerify && encodedDetails) {
 			const bytes = Uint8Array.from(encodedDetails.match(/../g), pair => parseInt(pair, 16));
 			details = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-			// Το πλήθος υπολογιστών ή χρηστών δηλώνει μόνο τους όρους της άδειας.
-			// Ελέγχουμε τη μορφή του αριθμού. Η εφαρμογή δεν πρέπει να μετρά εγκαταστάσεις
-			// ή χρήστες ούτε να επιβάλλει το όριο. Μελλοντικά μπορεί να το αναλάβει ανεξάρτητο backend.
-			const count = details?.users ?? details?.computers;
-			if (typeof details?.customer !== 'string' || !details.customer.trim() ||
-				!Number.isSafeInteger(count) || count < 1) {
+			if (typeof details?.customer !== 'string' || !details.customer.trim()) {
 				return { valid: false, status: MSG_MANAGER_LICENSE_STATUS.invalid };
+			}
+			if (Object.hasOwn(details, 'days') || Object.hasOwn(details, 'product')) {
+				const { product, days, issuedAt, expiresAt } = details;
+				if (typeof APP_SIGNED_LICENSE_PRODUCT === 'undefined' || product !== APP_SIGNED_LICENSE_PRODUCT ||
+					!Number.isSafeInteger(days) || days < 0 ||
+					!Number.isSafeInteger(issuedAt) || issuedAt <= 0 ||
+					(days === 0 ? expiresAt !== null :
+						!Number.isSafeInteger(expiresAt) || expiresAt !== issuedAt + days * 86400)) {
+					return { valid: false, status: MSG_MANAGER_LICENSE_STATUS.invalid };
+				}
+				if (expiresAt !== null && Date.now() >= expiresAt * 1000) {
+					return { valid: false, status: MSG_MANAGER_LICENSE_STATUS.invalid, error: 'This license has expired.' };
+				}
+			} else {
+				// Το πλήθος δηλώνει τους όρους της άδειας. Δεν μετράμε εγκαταστάσεις ή χρήστες.
+				const count = details.users ?? details.computers;
+				if (!Number.isSafeInteger(count) || count < 1) {
+					return { valid: false, status: MSG_MANAGER_LICENSE_STATUS.invalid };
+				}
 			}
 		}
 	} catch (error) {

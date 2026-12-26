@@ -101,7 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			const clip = makeRecording(session.chunks, audio.sampleRate);
 			const message = session.message;
 			message.position = await getSharedPosition(session.channelId);
-			const audioKey = `.skia/transcription/${session.channelId}/${message.id}.wav`;
+			const audioKey = `.skia/transcription/${channelFileId(session.channelId)}/${message.id}.wav`;
 			message.audioSha256 = await fileDigest(clip);
 			message.audioExtension = 'wav';
 			message.audioSize = clip.size;
@@ -164,7 +164,8 @@ document.addEventListener('DOMContentLoaded', () => {
 			const [channelId, peerId] = await Promise.all([ensureActiveChatSession(), localPeerId]);
 			if (active !== session) return;
 			session.channelId = channelId;
-			if (!channelId || !await checkChannelTrial(channelId)) {
+			if (channelId) await ensureChannelLicense(channelId);
+			if (!channelId || activeChatSessionId !== channelId) {
 				if (active === session) await finish(session, false);
 				return;
 			}

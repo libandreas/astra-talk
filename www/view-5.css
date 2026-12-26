@@ -1416,6 +1416,7 @@ to {
 	text-align: left;
 }
 
+#leave-channel-title,
 .chat-link h3 {
 	overflow-wrap: anywhere;
 }
@@ -2840,7 +2841,7 @@ img[data-status] {
 
 
 
-:is(#trial-license-screen, #channel-name-prompt[open]) {
+#channel-name-prompt[open] {
 	position: fixed;
 	font-family: Noto Sans, Arial, sans-serif;
 	font-style: normal;
@@ -2857,7 +2858,7 @@ img[data-status] {
 	z-index: 10002;
 	border-radius: 0;
 }
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-close {
+#channel-name-prompt .ufo-login-close {
 	font-family: inherit;
 	font-style: normal;
 	line-height: 1;
@@ -2881,33 +2882,27 @@ img[data-status] {
 	justify-content: center;
 	text-decoration: none;
 }
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-close:hover {
+#channel-name-prompt .ufo-login-close:hover {
 	color: #1a202c;
 	background: rgba(255, 255, 255, 0.95);
 	transform: scale(1.1);
 }
-#trial-license-screen[hidden], #trial-license-screen [hidden], #channel-name-prompt [hidden] { display: none !important; }
-:is(#trial-license-screen, #channel-name-prompt) { overflow-y: auto; color: white; }
+#channel-name-prompt [hidden] { display: none !important; }
+#channel-name-prompt { overflow-y: auto; color: white; }
 .ufo-login-popup,
 .ufo-login-popup small {
 	font-size: max(17px, 1em);
 }
 
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-title {
+#channel-name-prompt .ufo-login-title {
 	line-height: 30px;
 	margin: 30px 0 20px;
 	color: white;
 	font-size: 17pt;
 	font-weight: 700;
 }
-#trial-license-screen .ufo-login-buttons {
-	margin-bottom: 20px;
-}
-#trial-license-screen .ufo-login-main-buttons {
-	display: flex;
-	flex-direction: column;
-	gap: 15px;
-	margin-bottom: 0;
+#channel-purchase {
+	margin-bottom: 16px;
 }
 .login-btn.white {
 	background: linear-gradient(135deg, #ffffff 0%, #f5f5f5 50%, #e8e8e8 100%);
@@ -2916,29 +2911,21 @@ img[data-status] {
 .login-btn.white:hover {
 	background: linear-gradient(135deg, #ffffff 0%, #ffffff 50%, #f0f0f0 100%);
 }
-:is(#trial-license-screen, #channel-name-prompt[open]) {
+#channel-name-prompt[open] {
 	background: #3d4553;
 	padding: 70px 16px 24px;
 	font-family: "Noto Sans", Arial, sans-serif;
 }
-#trial-license-screen .ufo-login-header a[href^="mailto:"] {
-	color: white;
-	text-decoration: underline;
-}
-
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-popup {
+#channel-name-prompt .ufo-login-popup {
 	text-align: center;
 }
-#trial-license-screen .ufo-login-header {
-	text-align: center;
-}
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-main-buttons {
+#channel-name-prompt .ufo-login-main-buttons {
 	display: flex;
 	flex-flow: row nowrap;
 	justify-content: center;
 	gap: 12px;
 }
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-main-buttons .login-btn {
+#channel-name-prompt .ufo-login-main-buttons .login-btn {
 	box-sizing: border-box;
 	flex: 1 1 0;
 	min-width: 0;
@@ -2949,7 +2936,7 @@ img[data-status] {
 	text-transform: none;
 	letter-spacing: normal;
 }
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-close {
+#channel-name-prompt .ufo-login-close {
 	position: absolute;
 	top: 14px;
 	right: 14px;

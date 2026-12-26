@@ -6,11 +6,6 @@
 	font-weight: normal;
 }
 
-#license-key-status.success + #channel-license-status,
-#license-key-status:not(.success):has(+ #channel-license-status:not([hidden])) {
-	display: none;
-}
-
 #license-key-status.success {
 	color: yellow;
 }
@@ -160,7 +155,7 @@
 	
 }
 
-:is(#trial-license-screen, #channel-name-prompt) {
+#channel-name-prompt {
 	max-width: 100%;
 	max-height: 100%;
 	margin: 0;
@@ -168,7 +163,7 @@
 	border: 0;
 }
 
-:is(#trial-license-screen, #channel-name-prompt) .ufo-login-popup {
+#channel-name-prompt .ufo-login-popup {
 	overflow-wrap: anywhere;
 }
 
@@ -176,7 +171,7 @@
 	margin-bottom: 16px;
 }
 
-:is(#trial-license-screen, #channel-name-prompt) .login-btn {
+#channel-name-prompt .login-btn {
 	text-align: center;
 }
 

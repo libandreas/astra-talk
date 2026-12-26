@@ -1,108 +1,118 @@
 // πρώην chat-history.js
-const ACTIVE_CHAT_SESSION_STORAGE_KEY = '.skia/today.htm';
+const ACTIVE_CHAT_SESSION_STORAGE_KEY = '.skia/active-channel.txt';
 const CHAT_SESSION_STORAGE_VERSION_KEY = '.skia/chat-session-storage-version.htm';
 const CHAT_SESSION_STORAGE_VERSION = '1';
 const MAX_CHAT_HISTORY_SESSIONS = 50;
 
 let activeChatSessionId = '';
-let openingInvitation = new URLSearchParams(location.search).has('pd') && new URLSearchParams(location.search).has('today');
+const channelRecords = new Map();
+let openingInvitation = Boolean(initialChannelInvitation);
 
-function isValidChatSessionId(sessionId) {
-	return /^\d{14}$/.test(String(sessionId || '').trim());
+function isValidChatSessionId(key) {
+	return channelRecords.has(key);
 }
 
-
-async function chatSessionExists(sessionId) {
-	if (!isValidChatSessionId(sessionId)) {
-		return false;
-	}
-
-	const payload = await getStorageData(getChatSessionJsonStorageKey(sessionId));
-	return payload !== null && payload !== undefined;
+async function chatSessionExists(key) {
+	if (!isValidChatSessionId(key)) return false;
+	const path = getChatSessionJsonStorageKey(key);
+	return getStorageRoute() === 'local' ? await getStorageData(path) != null : hasStoredFile(path);
 }
 
-async function createUniqueChatSessionId() {
-	const now = Date.now();
-	for (let offset = 0; offset < 60; offset += 1) {
-		const sessionId = getTodayId(new Date(now + (offset * 1000)));
-		if (!await chatSessionExists(sessionId)) {
-			return sessionId;
+function channelFileId(key) {
+	const record = channelRecords.get(key);
+	if (!record) throw new Error('Unknown channel.');
+	return record.fileId;
+}
+
+async function registerChannel(key, createdAt, verifiedAt) {
+	const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+	const fileId = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+	const record = { key, fileId, createdAt, verifiedAt };
+	channelRecords.set(key, record);
+	return record;
+}
+
+async function verifyChannelKey(value) {
+	const key = normalizeLicenseKeyValue(value);
+	if (!key || /^\d{14}$/.test(key)) throw new Error('Enter a valid license key.');
+	const status = document.getElementById('license-key-status');
+	const previousStatus = status.dataset.licenseStatus;
+	const previousText = status.textContent;
+	let result;
+	try {
+		result = await validateLicenseKey(key);
+	} finally {
+		if (status.dataset.licenseStatus === MSG_MANAGER_LICENSE_STATUS.connecting &&
+			previousStatus !== MSG_MANAGER_LICENSE_STATUS.connecting) {
+			setLicenseStatus(previousStatus);
+			status.textContent = previousText;
 		}
 	}
-
-	return getTodayId(new Date(now + 60000));
+	if (!result.valid) throw new Error(result.error || result.status);
+	const previous = channelRecords.get(result.key);
+	if (previous) previous.verifiedAt = Date.now();
+	else await registerChannel(result.key, Date.now(), Date.now());
+	return result.key;
 }
 
-function setActiveChannelTitle(title) {
-	const name = title?.trim() || 'New Channel';
-	document.getElementById('conversation-title').textContent = name;
-	document.getElementById('rename-channel-form').hidden = !activeChatSessionId;
-	document.getElementById('current-channel-name').value = name;
-	document.getElementById('leave-channel-title').textContent = activeChatSessionId ? name : 'channel';
+async function rememberChannel(key) {
+	const { fileId, createdAt, verifiedAt } = channelRecords.get(key);
+	await setStorageData(`.skia/channels/${fileId}.json`, { key, createdAt, verifiedAt });
 }
 
-function selectChatSession(sessionId, title) {
+function setActiveChannelTitle(key) {
+	document.getElementById('conversation-title').textContent = key;
+	document.getElementById('leave-channel-title').textContent = key || 'channel';
+}
+
+function selectChatSession(sessionId) {
 	activeChatSessionId = sessionId;
-	setActiveChannelTitle(title);
+	setActiveChannelTitle(sessionId);
 	document.getElementById('active-group-date').textContent = formatChatHistoryDate(sessionId);
 	document.dispatchEvent(new CustomEvent('active-group-changed', { detail: sessionId }));
 }
 
 async function activateChatSession(sessionId) {
-	const oldKey = `.skia/map-positions-${sessionId}.json`;
-	const saved = await getStorageData(oldKey);
-	if (saved) {
-		const fixes = Object.entries(saved).filter(([, fix]) => Number.isFinite(Date.parse(fix?.timestamp)) &&
-			Number.isFinite(fix.latitude) && Number.isFinite(fix.longitude));
-		await syncConversation(sessionId, fixes.map(([id, fix]) => locationMeasurement(id, fix)));
-		await removeStorageData(oldKey);
-	}
-	selectChatSession(sessionId, await getChatHistoryTitle(sessionId));
+	await rememberChannel(sessionId);
+	selectChatSession(sessionId);
 	await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
 }
 
-async function createFirstChannel(name, title) {
-	if (!name.trim() || !title.trim()) throw new Error('Enter your name and a channel name.');
+async function createFirstChannel(name, licenseKey) {
+	if (!name.trim()) throw new Error('Enter your name.');
 	await navigator.locks.request('initialize-active-chat-session', async () => {
 		if (activeChatSessionId || openingInvitation) return;
 		const [existing] = await getStoredChatSessionIds();
 		if (existing) return activateChatSession(existing);
 
-		const sessionId = await createUniqueChatSessionId();
+		const sessionId = await verifyChannelKey(licenseKey);
 		await savePersonalProfile(sessionId, name, '');
 		try {
 			const creation = await makeMembershipEvent('created', sessionId);
-			creation.title = title.trim();
+			await rememberChannel(sessionId);
 			await setStorageData(getChatSessionJsonStorageKey(sessionId), markChatDays([creation]));
 		} catch (error) {
-			await removeStorageData(`.skia/profile-${sessionId}.json`).catch(trigger_error);
+			await removeStorageData(`.skia/channels/${channelFileId(sessionId)}.json`).catch(trigger_error);
+			await removeStorageData(`.skia/profile-${channelFileId(sessionId)}.json`).catch(trigger_error);
+			channelRecords.delete(sessionId);
 			throw error;
 		}
-		selectChatSession(sessionId, title.trim());
+		selectChatSession(sessionId);
 		document.dispatchEvent(new CustomEvent('channel-storage-created', { detail: sessionId }));
 		await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
 	});
 }
 
 async function initializeActiveChatSession() {
-	let storedSessionId = String(await getStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY) || '').trim();
-	const lastChannelExists = await chatSessionExists(storedSessionId);
-	const legacyVehicle = await getStorageData('.skia/vehicle-type.txt');
-	if (legacyVehicle != null) {
-		if (lastChannelExists && !await hasStoredFile(`.skia/profile-${storedSessionId}.json`)) {
-			await setStorageData(`.skia/profile-${storedSessionId}.json`, { displayName: '', vehicle: legacyVehicle });
-		}
-		await removeStorageData('.skia/vehicle-type.txt');
-	}
 	if (openingInvitation) return '';
-	if (!lastChannelExists) {
-		[storedSessionId] = await getStoredChatSessionIds();
-	}
+	const sessions = await getStoredChatSessionIds();
+	const last = await getStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY);
+	const storedSessionId = sessions.includes(last) ? last : sessions[0];
 	if (storedSessionId) {
 		await activateChatSession(storedSessionId);
 		await setStorageData(CHAT_SESSION_STORAGE_VERSION_KEY, CHAT_SESSION_STORAGE_VERSION);
 		await trimStoredChatSessions();
-		console.log(`[ChatHistory] session-restored | sessionId=${storedSessionId}`);
+		console.log(`[ChatHistory] session-restored | sessionId=[private]`);
 		return storedSessionId;
 	}
 
@@ -144,30 +154,34 @@ async function removeChatSessionStorage(sessionId) {
 	const historyKey = getChatSessionJsonStorageKey(sessionId);
 	await navigator.locks.request(historyKey, async () => {
 		await removeChannelAttachments(sessionId);
-		await removeStorageData(`.skia/transcription/${sessionId}`, { recursive: true });
+		await removeStorageData(`.skia/transcription/${channelFileId(sessionId)}`, { recursive: true });
 		await removeStorageData(historyKey);
-		await removeStorageData(`.skia/active-peers-${sessionId}.txt`);
+		await removeStorageData(`.skia/channels/${channelFileId(sessionId)}.json`);
+		await removeStorageData(`.skia/invitations-${channelFileId(sessionId)}.json`);
 	});
-	await removeStorageData(`.skia/profile-${sessionId}.json`);
-	const locationKey = `.skia/locations-${sessionId}.json`;
+	await removeStorageData(`.skia/profile-${channelFileId(sessionId)}.json`);
+	const locationKey = `.skia/locations-${channelFileId(sessionId)}.json`;
 	await navigator.locks.request(locationKey, () => removeStorageData(locationKey));
 }
 
 async function getStoredChatSessionIds() {
-	const sessionIds = new Set();
-	const collectSessionId = (key) => {
-		const match = String(key || '').replace(/\\/g, '/').match(/(?:^|\/)chat-(\d{14})\.json$/);
-		if (match) {
-			sessionIds.add(match[1]);
+	const sessions = [];
+	for (const filename of await listStoredFileNames('.skia/channels')) {
+		if (!/^[a-f0-9]{64}\.json$/.test(filename)) continue;
+		try {
+			const record = await getStorageData('.skia/channels/' + filename);
+			if (!record?.key || record.key !== normalizeLicenseKeyValue(record.key) ||
+				!Number.isFinite(record.createdAt) || !Number.isFinite(record.verifiedAt)) continue;
+			const current = channelRecords.get(record.key) ||
+				await registerChannel(record.key, record.createdAt, record.verifiedAt);
+			if (filename !== current.fileId + '.json') continue;
+			current.createdAt = record.createdAt;
+			if (await chatSessionExists(record.key)) sessions.push(current);
+		} catch (error) {
+			trigger_error(error);
 		}
-	};
-
-
-	for (const key of await listInternalStorageKeys()) {
-		collectSessionId(key);
 	}
-
-	return Array.from(sessionIds).sort().reverse();
+	return sessions.sort((a, b) => b.createdAt - a.createdAt).map(record => record.key);
 }
 
 async function trimStoredChatSessions() {
@@ -191,7 +205,7 @@ async function trimStoredChatSessions() {
 		}
 
 		await removeChatSessionStorage(sessionId);
-		console.log(`[ChatHistory] session-trimmed | sessionId=${sessionId}`);
+		console.log(`[ChatHistory] session-trimmed | sessionId=[private]`);
 	}
 }
 
@@ -211,20 +225,8 @@ async function removeInactiveEmptyChatSessions(sessionIds) {
 	return retainedSessionIds;
 }
 
-async function getChatHistoryTitle(sessionId) {
-	const stored = await getStorageData(getChatSessionJsonStorageKey(sessionId));
-	return channelTitleFromHistory(typeof stored === 'string' ? JSON.parse(stored) : stored || []);
-}
-
 function formatChatHistoryDate(sessionId) {
-	const date = new Date(
-		Number(sessionId.slice(0, 4)),
-		Number(sessionId.slice(4, 6)) - 1,
-		Number(sessionId.slice(6, 8)),
-		Number(sessionId.slice(8, 10)),
-		Number(sessionId.slice(10, 12)),
-		Number(sessionId.slice(12, 14))
-	);
+	const date = new Date(channelRecords.get(sessionId).createdAt);
 	return date.toLocaleString([], {
 		day: 'numeric',
 		month: 'short',
@@ -238,7 +240,7 @@ async function openChatSession(sessionId) {
 	if (isChatSaving) return;
 	await activateChatSession(sessionId);
 	document.getElementById('chat-form').hidden = false;
-	console.log(`[ChatHistory] session-open | sessionId=${sessionId}`);
+	console.log(`[ChatHistory] session-open | sessionId=[private]`);
 	closeAllModalsAndResetButtons();
 	trigger_correct(`Opened channel “${document.getElementById('conversation-title').innerHTML}”.`);
 	await reloadChatFromStorage();
@@ -247,18 +249,16 @@ async function openChatSession(sessionId) {
 async function deleteChatSession(sessionId) {
 	if (isChatSaving) return;
 	if (!window.confirm('Leaving this conversation will remove it from your device. Other members may keep their copies.\n\nLeave this conversation?')) return;
-	const title = await getChatHistoryTitle(sessionId);
 	const departure = await makeMembershipEvent('removed', sessionId);
-	const recipients = (await getStorageData(`.skia/connected-peers-${sessionId}.json`) || []).filter(id => id !== departure.peerId);
+	const recipients = (await getStorageData(`.skia/connected-peers-${channelFileId(sessionId)}.json`) || []).filter(id => id !== departure.peerId);
 	if (recipients.length) {
 		await setStorageData(`.skia/departure-${departure.id}.json`, { today: sessionId, departure, recipients });
 	}
 	await removeChatSessionStorage(sessionId);
-	await removeStorageData(`.skia/connected-peers-${sessionId}.json`);
-	await navigator.locks.request(`.skia/map-positions-${sessionId}.json`, () =>
-		removeStorageData(`.skia/map-positions-${sessionId}.json`));
+	await removeStorageData(`.skia/connected-peers-${channelFileId(sessionId)}.json`);
 	document.dispatchEvent(new CustomEvent('group-left', { detail: sessionId }));
-	console.log(`[ChatHistory] session-delete | sessionId=${sessionId} | wasActive=${sessionId === activeChatSessionId}`);
+	channelRecords.delete(sessionId);
+	console.log(`[ChatHistory] session-delete | sessionId=[private] | wasActive=${sessionId === activeChatSessionId}`);
 
 	if (sessionId === activeChatSessionId) {
 		activeChatSessionId = '';
@@ -273,7 +273,7 @@ async function deleteChatSession(sessionId) {
 	}
 
 	await renderChatHistory();
-	trigger_correct(`You left “${title}”.`);
+	trigger_correct(`You left “${sessionId}”.`);
 }
 
 async function renderChatHistory() {
@@ -297,7 +297,7 @@ async function renderChatHistory() {
 		});
 
 		const title = document.createElement('h3');
-		title.textContent = await getChatHistoryTitle(sessionId);
+		title.textContent = sessionId;
 		const date = document.createElement('small');
 		date.textContent = formatChatHistoryDate(sessionId);
 		openButton.append(title, date);

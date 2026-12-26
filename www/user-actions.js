@@ -18,7 +18,8 @@ window.onCameraPhoto = async ({ dataUrl, mimeType, capturedAt }) => {
 		const sessionId = await ensureActiveChatSession();
 		if (!sessionId) return;
 		const position = await getSharedPosition(sessionId);
-		if (!await checkChannelTrial(sessionId)) throw new Error('The photo could not be sent. Check the license status in settings.');
+		await ensureChannelLicense(sessionId);
+		if (activeChatSessionId !== sessionId) return;
 		const blob = await (await fetch(dataUrl)).blob();
 		const photo = new File([blob], `camera-${Date.now()}.jpg`, { type: mimeType });
 		const prepared = await prepareInlineFileTransfer(photo);

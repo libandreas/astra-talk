@@ -89,7 +89,7 @@ computerQr.addEventListener('error', () => {
 });
 
 async function channelInvitations(today, action) {
-	const key = `.skia/invitations-${today}.json`;
+	const key = `.skia/invitations-${channelFileId(today)}.json`;
 	return navigator.locks.request(key, async () => {
 		const records = await getStorageData(key) || [];
 		const active = records.find(record => record.status === 'active');
@@ -116,6 +116,8 @@ async function updateConnectQr() {
 		return;
 	}
 	const channel = inviteSessionId;
+	await ensureChannelLicense(channel);
+	if (channel !== inviteSessionId) return;
 	const peerId = await localPeerId;
 	const active = await channelInvitations(channel, async (records, key) => {
 		let current = records.find(record => record.status === 'active');
@@ -129,16 +131,20 @@ async function updateConnectQr() {
 	});
 	if (channel !== inviteSessionId) return;
 	const link = new URL('index.html', window.location.href);
-	link.searchParams.set('pd', peerId);
-	link.searchParams.set('today', inviteSessionId);
-	link.searchParams.set('tk', active.token);
+	link.hash = new URLSearchParams({ pd: peerId, today: channel, tk: active.token }).toString();
+	if (connectUrl.value === link.href && !computerQr.hidden) return;
 	connectUrl.value = link.href;
 	connectDetails.hidden = false;
-	const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=500x500&ecc=L&qzone=4&data=' + encodeURIComponent(link.href);
-	if (computerQr.src === qrUrl && !computerQr.hidden) return;
 	computerQr.hidden = true;
 	computerStatus.textContent = '';
-	computerQr.src = qrUrl;
+	try {
+		const qr = qrcode(0, 'L');
+		qr.addData(link.href);
+		qr.make();
+		computerQr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr.createSvgTag(4, 16));
+	} catch (error) {
+		computerStatus.textContent = 'Could not create QR code. ' + formatOriginalError(error);
+	}
 }
 
 document.addEventListener('active-group-changed', event => {
@@ -149,14 +155,14 @@ document.addEventListener('active-group-changed', event => {
 		connectUrl.value = '';
 	}
 	inviteSessionId = event.detail;
-	updateConnectQr();
+	updateConnectQr().catch(trigger_error);
 });
 
 async function saveConnectedPeers(today, remotePeerId, received = []) {
 	if (!Array.isArray(received) || !received.every(id => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id))) {
 		throw new Error('Invalid received peer list.');
 	}
-	const key = `.skia/connected-peers-${today}.json`;
+	const key = `.skia/connected-peers-${channelFileId(today)}.json`;
 	return navigator.locks.request(key, async () => {
 		const peers = await getStorageData(key) ?? [];
 		if (!Array.isArray(peers)) throw new Error('Invalid group peer list.');
@@ -227,7 +233,7 @@ async function refreshChannelMembers() {
 		return;
 	}
 	const [stored, peers, self, personal] = await Promise.all([
-		getStorageData(getChatSessionJsonStorageKey(today)), getStorageData(`.skia/connected-peers-${today}.json`),
+		getStorageData(getChatSessionJsonStorageKey(today)), getStorageData(`.skia/connected-peers-${channelFileId(today)}.json`),
 		localPeerId, readPersonalProfile(today)
 	]);
 	if (activeChatSessionId !== today) return;
@@ -322,7 +328,7 @@ async function openMemberProfile(user, today, trigger = null, refresh = false) {
 	try {
 		const [self, stored, peers, personal] = await Promise.all([
 			localPeerId, today && getStorageData(getChatSessionJsonStorageKey(today)),
-			today && getStorageData(`.skia/connected-peers-${today}.json`), readPersonalProfile(today)
+			today && getStorageData(`.skia/connected-peers-${channelFileId(today)}.json`), readPersonalProfile(today)
 		]);
 		if (!panel.isConnected || panel.visit !== visit) return;
 		if (today && stored == null) throw new Error('Channel unavailable on this device.');
@@ -368,7 +374,7 @@ async function openMemberProfile(user, today, trigger = null, refresh = false) {
 			if (!removeOnly && !blocked && !window.confirm(`Permanently block ${name} from this channel? The member will be removed, and new connections from this member will be rejected.`)) return;
 			removeButton.disabled = blockButton.disabled = true;
 			try {
-				const knownPeers = await getStorageData(`.skia/connected-peers-${today}.json`) || [];
+				const knownPeers = await getStorageData(`.skia/connected-peers-${channelFileId(today)}.json`) || [];
 				const actorName = (await readPersonalProfile(today)).displayName || self;
 				const { added } = await syncConversation(today, [], records => {
 					const active = currentMembers(records, knownPeers, self);
@@ -561,7 +567,8 @@ async function startComputerPeer() {
 	let networkTimer;
 	const memberRetryTimers = new Map();
 	const memberFailures = new Map();
-	function retryState(key) {
+	function retryState(today, remoteId) {
+		const key = channelFileId(today) + ':' + remoteId;
 		if (!memberFailures.has(key)) {
 			try {
 				memberFailures.set(key, JSON.parse(localStorage.getItem('astra-peer-retry-' + key)));
@@ -572,7 +579,8 @@ async function startComputerPeer() {
 		}
 		return memberFailures.get(key);
 	}
-	function saveRetryState(key, state) {
+	function saveRetryState(today, remoteId, state) {
+		const key = channelFileId(today) + ':' + remoteId;
 		memberFailures.set(key, state);
 		try {
 			if (state) localStorage.setItem('astra-peer-retry-' + key, JSON.stringify(state));
@@ -590,14 +598,13 @@ async function startComputerPeer() {
 		}, delay));
 	}
 	function recordMemberFailure(today, remoteId) {
-		const key = today + ':' + remoteId;
-		const previous = retryState(key);
+		const previous = retryState(today, remoteId);
 		const now = Date.now();
 		const since = previous?.since ?? now;
 		const count = (previous?.count ?? 0) + 1;
 		const delay = now - since >= 2 * 86400000 ? 3600000 : [30000, 120000, 600000][count - 1] ?? 1800000;
-		saveRetryState(key, { since, count, next: now + delay });
-		console.info(`[Peers] Retry scheduled: channel=${today}, remote=${remoteId}, failures=${count}, delayMs=${delay}`);
+		saveRetryState(today, remoteId, { since, count, next: now + delay });
+		console.info(`[Peers] Retry scheduled: channel=[private], remote=${remoteId}, failures=${count}, delayMs=${delay}`);
 		scheduleMemberRetry(today, remoteId, delay);
 	}
 	let invitation;
@@ -766,7 +773,7 @@ async function startComputerPeer() {
 				try {
 					const pending = await getStorageData(key);
 					if (retired || sender !== computerPeer || !sender.open) break;
-					if (!pending) continue;
+					if (!pending || /^\d{14}$/.test(pending.today)) continue;
 					const remaining = await Promise.all(pending.recipients.map(remoteId => new Promise(resolve => {
 						let connection;
 						let timer;
@@ -808,27 +815,6 @@ async function startComputerPeer() {
 	}
 	document.addEventListener('group-left', sendPendingDepartures);
 	setInterval(sendPendingDepartures, 60000);
-	async function announceChannelLicense(recipients = links.values()) {
-		const paid = String(await getStorageData('.skia/active.txt')).trim() === '1';
-		const channelExpirations = new Map();
-		for (const link of recipients) {
-			if (!link.ready || !link.connection.open) continue;
-			if (!paid && !channelExpirations.has(link.today)) {
-				const value = await getStorageData(`.skia/active-peers-${link.today}.txt`);
-				channelExpirations.set(link.today, Number(value) || 0);
-			}
-			if (link.connection.open && links.get(link.today + ':' + link.connection.peer) === link) {
-				const coveredUntil = channelExpirations.get(link.today) || 0;
-				link.connection.send({ type: 'channel-license', today: link.today, paid, coveredUntil,
-					member: coveredUntil > Date.now() ? channelLicenseMember(link.today, coveredUntil) : undefined });
-			}
-		}
-	}
-	function refreshChannelLicenses() {
-		if (!retired && links.size) announceChannelLicense().catch(error => trigger_error(error));
-	}
-	document.addEventListener('license-status-changed', refreshChannelLicenses);
-	setInterval(refreshChannelLicenses, 60000);
 	let locationUpdateId;
 	const awaitingLocationReceipt = new Set();
 	async function publishLocation(recipients = links.values()) {
@@ -882,15 +868,15 @@ async function startComputerPeer() {
 			if (link.today !== detail.today || !link.ready || !link.connection.open) continue;
 			try {
 				link.connection.send(detail);
-				console.warn(`[History] Update sent: channel=${detail.today}, peer=${link.connection.peer}, type=${detail.type}, message=${detail.message?.id || ''}`);
+				console.warn(`[History] Update sent: channel=[private], peer=${link.connection.peer}, type=${detail.type}, message=${detail.message?.id || ''}`);
 			} catch (error) {
-				console.warn(`[History] Update send failed: channel=${detail.today}, peer=${link.connection.peer}, error=${error.message}`);
+				console.warn(`[History] Update send failed: channel=[private], peer=${link.connection.peer}, error=${error.message}`);
 			}
 		}
 	});
 	function finishInvitation(request, error) {
 		if (!request || request !== invitation) return;
-		console.info(`[QR] Finished | channel=${request.today} | elapsedMs=${Date.now() - request.startedAt} | result=${error ? error.message || error : 'connected'}`);
+		console.info(`[QR] Finished | channel=[private] | elapsedMs=${Date.now() - request.startedAt} | result=${error ? error.message || error : 'connected'}`);
 		invitation = null;
 		clearTimeout(request.timer);
 		clearTimeout(request.retry);
@@ -913,12 +899,11 @@ async function startComputerPeer() {
 		const { today, remoteId } = request;
 		if (today !== link.today || remoteId !== link.connection.peer) return;
 		request.activating = true;
-		console.info(`[QR] Confirming membership | channel=${today} | records=${records?.length ?? 'local'}`);
+		console.info(`[QR] Confirming membership | channel=[private] | records=${records?.length ?? 'local'}`);
 		try {
 			if (records !== undefined) {
 				if (!Array.isArray(records)) throw new Error('Invalid channel membership records.');
-				const membership = records.filter(entry => entry.role === 'membership' ||
-					(entry.role === 'channel' && entry.action === 'renamed'));
+				const membership = records.filter(entry => entry.role === 'membership');
 				await syncConversation(today, membership);
 			}
 			const { members } = await readChannelMembership(today);
@@ -929,11 +914,11 @@ async function startComputerPeer() {
 			if (!members.has(peerId) || !members.has(remoteId)) {
 				throw new Error('Channel membership could not be confirmed.');
 			}
-			console.info(`[QR] Membership confirmed | active=${activeChatSessionId} | target=${today}`);
+			console.info(`[QR] Membership confirmed | active=[private] | target=[private]`);
 			await activateChatSession(today);
 			if (request !== invitation) return;
 			finishInvitation(request);
-			console.info(`[Connect] Channel active: channel=${today}, peer=${remoteId}`);
+			console.info(`[Connect] Channel active: channel=[private], peer=${remoteId}`);
 		} catch (error) {
 			finishInvitation(request, error);
 			closeConnection(link.connection);
@@ -958,7 +943,7 @@ async function startComputerPeer() {
 
 	function connectInvitation() {
 		if (!invitation || invitation.activating) return;
-		console.info(`[QR] Connecting | target=${invitation.today} | hidden=${document.hidden} | retired=${retired} | online=${navigator.onLine} | signaling=${computerPeer.open} | disconnected=${computerPeer.disconnected}`);
+		console.info(`[QR] Connecting | target=[private] | hidden=${document.hidden} | retired=${retired} | online=${navigator.onLine} | signaling=${computerPeer.open} | disconnected=${computerPeer.disconnected}`);
 		if (retired) return finishInvitation(invitation, new Error('Open the invitation in the active window.'));
 		if (!navigator.onLine) return finishInvitation(invitation, new Error('This device is offline.'));
 		if (!computerPeer.open) {
@@ -979,27 +964,35 @@ async function startComputerPeer() {
 		}
 	}
 
-	function readInvitation(url, resolve, reject) {
-		const remoteId = url.searchParams.get('pd');
-		const today = url.searchParams.get('today');
-		if (!remoteId || !/^[a-zA-Z0-9_-]+$/.test(remoteId) || !isValidChatSessionId(today)) {
-			reject?.(new Error('Invalid channel invitation.'));
+	let invitationAttempt = 0;
+	async function readInvitation(url, resolve, reject) {
+		const params = new URLSearchParams(url.hash.slice(1));
+		const remoteId = params.get('pd');
+		const token = params.get('tk');
+		const licenseKey = params.get('today');
+		if (!remoteId || !/^[a-zA-Z0-9_-]+$/.test(remoteId) || !licenseKey || !token) {
+			reject(new Error('Invalid channel invitation.'));
 			return;
 		}
 		if (remoteId === peerId) {
-			reject?.(new Error('This invitation is from this device.'));
+			reject(new Error('This invitation is from this device.'));
+			return;
+		}
+		const attempt = ++invitationAttempt;
+		let today;
+		try {
+			today = await verifyChannelKey(licenseKey);
+		} catch (error) {
+			reject(error);
+			return;
+		}
+		if (attempt !== invitationAttempt) {
+			reject(new Error('Another invitation was opened.'));
 			return;
 		}
 		finishInvitation(invitation, new Error('Another invitation was opened.'));
-		const token = url.searchParams.get('tk');
-		if (!token) {
-			const error = new Error('This link has no invitation token. Ask for a new invitation.');
-			if (reject) reject(error);
-			else trigger_error(error);
-			return;
-		}
 		const request = { remoteId, today, token, resolve, reject, startedAt: Date.now() };
-		console.info(`[QR] Invitation received | active=${activeChatSessionId} | target=${today} | remote=${remoteId}`);
+		console.info(`[QR] Invitation received | active=[private] | target=[private] | remote=${remoteId}`);
 		invitation = request;
 		if (reject) request.timer = setTimeout(() => {
 			const active = links.get(today + ':' + remoteId);
@@ -1012,20 +1005,15 @@ async function startComputerPeer() {
 		detail.connection = new Promise((resolve, reject) => readInvitation(new URL(detail.url), resolve, error => {
 			reject(error);
 			if (!detail.manual && error.name === 'ICE') trigger_error(error);
-		}));
+		}).catch(reject));
 	});
-	const address = new URL(location.href);
-	if (address.searchParams.has('pd') && address.searchParams.has('today')) {
-		const invitationUrl = new URL(address);
-		address.searchParams.delete('pd');
-		address.searchParams.delete('today');
-		address.searchParams.delete('tk');
-		window.history.replaceState(window.history.state, '', address);
-		readInvitation(invitationUrl, () => { openingInvitation = false; }, async error => {
+	if (initialChannelInvitation) {
+		const failed = async error => {
 			openingInvitation = false;
-			await ensureActiveChatSession();
 			trigger_error(error);
-		});
+			await ensureActiveChatSession();
+		};
+		readInvitation(initialChannelInvitation, () => { openingInvitation = false; }, failed).catch(trigger_error);
 	}
 	const discoveringChannels = new Set();
 	async function reconnectChannel(today) {
@@ -1033,6 +1021,7 @@ async function startComputerPeer() {
 			!navigator.onLine || !computerPeer.open || localStorage.getItem(ownerKey) !== tabId) return;
 		discoveringChannels.add(today);
 		try {
+			await ensureChannelLicense(today);
 			const { members, history } = await readChannelMembership(today);
 			if (retired || !computerPeer.open || !members.has(peerId)) return;
 			for (const member of members.keys()) {
@@ -1041,12 +1030,12 @@ async function startComputerPeer() {
 			// Οι νέες συνδέσεις ζητούν τα αρχεία μετά τον συγχρονισμό. Οι ήδη ανοιχτές συνεχίζουν εδώ.
 			if ([...links.values()].some(link => link.today === today && link.ready && link.connection.open)) {
 				void requestHistoryFiles(today, history).catch(error => {
-					console.error(`[Files] Request failed: channel=${today}, error=${error.stack || error.message}`);
+					console.error(`[Files] Request failed: channel=[private], error=${error.stack || error.message}`);
 					trigger_error(error);
 				});
 			}
 		} catch (error) {
-			console.error(`[Peers] Discovery failed: channel=${today}, error=${error.stack || error.message}`);
+			console.error(`[Peers] Discovery failed: channel=[private], error=${error.stack || error.message}`);
 			trigger_error(error);
 		} finally {
 			discoveringChannels.delete(today);
@@ -1068,11 +1057,8 @@ async function startComputerPeer() {
 			if (!computerPeer.open) return;
 			const active = activeChatSessionId;
 			void reconnectChannel(active);
-			const keys = await listInternalStorageKeys();
-			console.warn(`[Peers] Discovery storage: keys=${keys.filter(key => key.startsWith('.skia/connected-peers-')).join(', ')}`);
-			for (const key of keys) {
-				const match = /^\.skia\/connected-peers-(\d{14})\.json$/.exec(key);
-				if (match && match[1] !== active) void reconnectChannel(match[1]);
+			for (const channel of await getStoredChatSessionIds()) {
+				if (channel !== active) void reconnectChannel(channel);
 			}
 		} catch (error) {
 			console.warn(`[Connect] Reconnection failed: ${error.message}`);
@@ -1177,7 +1163,7 @@ async function startComputerPeer() {
 
 	async function readChannelMembership(today, joiningPeer) {
 		const [stored, peers] = await Promise.all([
-			getStorageData(getChatSessionJsonStorageKey(today)), getStorageData(`.skia/connected-peers-${today}.json`)
+			getStorageData(getChatSessionJsonStorageKey(today)), getStorageData(`.skia/connected-peers-${channelFileId(today)}.json`)
 		]);
 		if (stored == null) return { members: new Map(), history: [] };
 		const history = typeof stored === 'string' ? JSON.parse(stored) : stored;
@@ -1187,7 +1173,7 @@ async function startComputerPeer() {
 
 	document.addEventListener('channel-membership-removed', ({ detail }) => {
 		if (detail.peerId === peerId) {
-			const title = channelTitleFromHistory(detail.messages);
+			const title = detail.today;
 			trigger_error(detail.action === 'blocked'
 				? `You were blocked from “${title}”. New connections will be rejected.`
 				: `You were removed from “${title}”.`);
@@ -1207,19 +1193,21 @@ async function startComputerPeer() {
 	});
 
 	async function connectMember(today, remoteId, fromQr = false, verifiedMembers = null) {
+		if (!isValidChatSessionId(today)) return;
 		const request = fromQr ? invitation : null;
 		const key = today + ':' + remoteId;
 		if (!fromQr) {
 			if (invitation || retired || memberRetryTimers.has(key) || links.has(key)) return;
-			const remaining = retryState(key)?.next - Date.now();
+			const remaining = retryState(today, remoteId)?.next - Date.now();
 			if (remaining > 0) return scheduleMemberRetry(today, remoteId, remaining);
 		}
-		console.warn(`[Peers] Connection requested: channel=${today}, remote=${remoteId}, invitation=${fromQr}`);
+		console.warn(`[Peers] Connection requested: channel=[private], remote=${remoteId}, invitation=${fromQr}`);
 		try {
 			if (!fromQr) {
+				await ensureChannelLicense(today);
 				const members = verifiedMembers ?? (await readChannelMembership(today)).members;
 				if (!members.has(peerId) || !members.has(remoteId)) {
-					console.warn(`[Peers] Connection skipped: channel=${today}, remote=${remoteId}, localMember=${members.has(peerId)}, remoteMember=${members.has(remoteId)}`);
+					console.warn(`[Peers] Connection skipped: channel=[private], remote=${remoteId}, localMember=${members.has(peerId)}, remoteMember=${members.has(remoteId)}`);
 					return;
 				}
 			}
@@ -1244,12 +1232,12 @@ async function startComputerPeer() {
 				if (!fromQr) recordMemberFailure(today, remoteId);
 				throw error;
 			}
-			console.warn(`[Peers] Outgoing connection started: channel=${today}, remote=${remoteId}`);
+			console.warn(`[Peers] Outgoing connection started: channel=[private], remote=${remoteId}`);
 			bindConnection(connection, today, false, fromQr);
 		} catch (error) {
 			if (fromQr) finishInvitation(request, error);
 			else {
-				console.error(`[Connect] Connection failed: channel=${today}, remote=${remoteId}, error=${error.stack || error.message}`);
+				console.error(`[Connect] Connection failed: channel=[private], remote=${remoteId}, error=${error.stack || error.message}`);
 				trigger_error(error);
 			}
 		}
@@ -1257,7 +1245,7 @@ async function startComputerPeer() {
 
 	function bindConnection(connection, today, incoming, fromQr = false) {
 		const remoteId = connection.peer;
-		console.warn(`[Peers] Binding connection: channel=${today}, remote=${remoteId}, incoming=${incoming}`);
+		console.warn(`[Peers] Binding connection: channel=[private], remote=${remoteId}, incoming=${incoming}`);
 		const rtc = connection.peerConnection;
 		const started = performance.now();
 		const trace = `[ICE] id=${connection.connectionId} side=${incoming ? 'in' : 'out'}`;
@@ -1336,9 +1324,9 @@ async function startComputerPeer() {
 				});
 			}
 		}
-		connection.on('open', () => console.warn(`[Peers] Data connection open: channel=${today}, remote=${remoteId}`));
-		connection.on('close', () => console.warn(`[Peers] Data connection closed: channel=${today}, remote=${remoteId}`));
-		connection.on('error', error => console.warn(`[Peers] Data connection error: channel=${today}, remote=${remoteId}, type=${error.type}, message=${error.message}`));
+		connection.on('open', () => console.warn(`[Peers] Data connection open: channel=[private], remote=${remoteId}`));
+		connection.on('close', () => console.warn(`[Peers] Data connection closed: channel=[private], remote=${remoteId}`));
+		connection.on('error', error => console.warn(`[Peers] Data connection error: channel=[private], remote=${remoteId}, type=${error.type}, message=${error.message}`));
 		if (!isValidChatSessionId(today) || !/^[a-zA-Z0-9_-]+$/.test(remoteId) || remoteId === peerId) {
 			closeConnection(connection);
 			return;
@@ -1421,7 +1409,7 @@ async function startComputerPeer() {
 			routeTimers.forEach(clearTimeout);
 			if (rtc && !link.ready && handshakeLinks.get(key) === link) void logRoutes('finished');
 			rtc?.removeEventListener('connectionstatechange', releaseFailedAttempt);
-			console.warn(`[Peers] Connection finished: channel=${today}, remote=${remoteId}, ready=${link.ready}, open=${connection.open}, reason=${reason?.message || reason || 'none'}, ice=${connection.peerConnection?.iceConnectionState}`);
+			console.warn(`[Peers] Connection finished: channel=[private], remote=${remoteId}, ready=${link.ready}, open=${connection.open}, reason=${reason?.message || reason || 'none'}, ice=${connection.peerConnection?.iceConnectionState}`);
 			clearInterval(presenceTimer);
 			clearTimeout(link.resumeTimer);
 			clearTimeout(historyUpdateTimer);
@@ -1488,6 +1476,7 @@ async function startComputerPeer() {
 		if (incoming) {
 			connection.once('open', async () => {
 				try {
+					await ensureChannelLicense(today);
 					const { members, history } = await readChannelMembership(today, remoteId);
 					if (!members.has(peerId) || (!members.has(remoteId) && connection.metadata?.join !== true)) {
 						closeConnection(connection);
@@ -1496,8 +1485,7 @@ async function startComputerPeer() {
 					if (handshakeLinks.get(key) === link && connection.open) {
 						const joining = !members.has(remoteId);
 						if (connection.metadata?.join === true) {
-							invitationRecords = history.filter(entry => entry.role === 'membership' ||
-								(entry.role === 'channel' && entry.action === 'renamed'));
+							invitationRecords = history.filter(entry => entry.role === 'membership');
 						}
 						if (joining) {
 							const joined = await makeMembershipEvent('joined', today);
@@ -1531,7 +1519,7 @@ async function startComputerPeer() {
 						}
 						if (handshakeLinks.get(key) !== link || !connection.open) return;
 						groupAccepted = true;
-						if (connection.metadata?.join) console.info(`[QR] Host accepted | channel=${today} | newMember=${joining}`);
+						if (connection.metadata?.join) console.info(`[QR] Host accepted | channel=[private] | newMember=${joining}`);
 						connection.send({ type: 'connected', today, joined: joining });
 					}
 				} catch (error) {
@@ -1549,7 +1537,7 @@ async function startComputerPeer() {
 			historyUpdateTimer = undefined;
 			connection.send({ type: 'request-history', today });
 			pendingHistoryReplies++;
-			console.warn(`[History] Requested: channel=${today}, peer=${remoteId}, pending=${pendingHistoryReplies}`);
+			console.warn(`[History] Requested: channel=[private], peer=${remoteId}, pending=${pendingHistoryReplies}`);
 		};
 		function requestUpdatedHistory() {
 			if (!connection.open || links.get(key) !== link) return;
@@ -1563,45 +1551,16 @@ async function startComputerPeer() {
 			if (connection.open) {
 				const shared = messages.filter(entry => entry.role !== 'profile');
 				connection.send({ type: 'group-history', today, messages: shared, displayName });
-				console.warn(`[History] Snapshot sent: channel=${today}, peer=${remoteId}, messages=${shared.length}`);
+				console.warn(`[History] Snapshot sent: channel=[private], peer=${remoteId}, messages=${shared.length}`);
 			}
 		}
 		async function sendChannelSnapshot() {
-			publishLocation([link]).catch(error => console.warn(`[History] Location update failed: channel=${today}, peer=${remoteId}, error=${error.message}`));
+			publishLocation([link]).catch(error => console.warn(`[History] Location update failed: channel=[private], peer=${remoteId}, error=${error.message}`));
 			return sendHistory();
 		}
 		connection.on('data', async message => {
 			const current = link.ready ? links : handshakeLinks;
 			if (!groupAccepted || current.get(key) !== link || message?.today !== today) return;
-			if (message.type === 'channel-license') {
-				if (!link.ready || typeof message.paid !== 'boolean') return;
-				const now = Date.now();
-				const limit = now + 7 * 86400000;
-				const expires = message.paid ? limit : message.coveredUntil;
-				if (!Number.isSafeInteger(expires) || expires <= now) return;
-				const storageKey = `.skia/active-peers-${today}.txt`;
-				await navigator.locks.request(storageKey, async () => {
-					const saved = Number(await getStorageData(storageKey)) || 0;
-					const next = Math.min(expires, limit);
-					if (next > saved) {
-						await setStorageData(storageKey, String(next));
-						// Keep display attribution separate from the coverage decision.
-						const id = message.paid ? remoteId : message.member?.id;
-						const name = message.paid ? link.displayName : message.member?.name;
-						const memberKey = 'channel-license-member-' + today;
-						try {
-							if (typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id)) {
-								localStorage.setItem(memberKey, JSON.stringify({
-									id, name: typeof name === 'string' ? name.trim() : '', expires: next
-								}));
-							} else localStorage.removeItem(memberKey);
-						} catch (error) { console.warn('[License] ' + error.message); }
-						document.dispatchEvent(new CustomEvent('channel-license-renewed', { detail: today }));
-					}
-				});
-				if (activeChatSessionId === today) document.getElementById('trial-license-screen').hidden = true;
-				return;
-			}
 			if (presenceBeep.checked && voiceOutput.state === 'running') {
 				const start = voiceOutput.currentTime;
 				const tone = voiceOutput.createOscillator();
@@ -1633,8 +1592,7 @@ async function startComputerPeer() {
 				}
 				if (message.type === 'profile-name' && typeof message.displayName === 'string') {
 					link.displayName = message.displayName.trim();
-					localStorage.setItem('astra-peer-name-' + today + ':' + remoteId, link.displayName);
-					document.dispatchEvent(new CustomEvent('channel-license-name-changed', { detail: today }));
+					localStorage.setItem('astra-peer-name-' + channelFileId(today) + ':' + remoteId, link.displayName);
 					refreshChannelMembers();
 					document.dispatchEvent(new CustomEvent('channel-locations-updated', { detail: today }));
 					return;
@@ -1726,7 +1684,7 @@ async function startComputerPeer() {
 					await deliverGroupMessage(message, 'peer');
 					await requestHistoryFiles(today, [posted], undefined, link);
 				} catch (error) {
-					console.warn(`[History] Message receive failed: channel=${today}, peer=${remoteId}, message=${posted.id}, error=${error.stack || error.message}`);
+					console.warn(`[History] Message receive failed: channel=[private], peer=${remoteId}, message=${posted.id}, error=${error.stack || error.message}`);
 				}
 				return;
 			}
@@ -1739,7 +1697,7 @@ async function startComputerPeer() {
 						}
 						await sendChannelSnapshot();
 					}
-					catch (error) { console.warn(`[History] Snapshot send failed: channel=${today}, peer=${remoteId}, error=${error.stack || error.message}`); }
+					catch (error) { console.warn(`[History] Snapshot send failed: channel=[private], peer=${remoteId}, error=${error.stack || error.message}`); }
 				} else {
 					pendingHistoryRequest = true;
 				}
@@ -1748,7 +1706,7 @@ async function startComputerPeer() {
 			if (link.ready && (message.type === 'group-history' || message.type === 'history-merge')) {
 				const snapshot = message.type === 'group-history';
 				if (snapshot && !pendingHistoryReplies) {
-					console.warn(`[History] Unrequested snapshot ignored: channel=${today}, peer=${remoteId}`);
+					console.warn(`[History] Unrequested snapshot ignored: channel=[private], peer=${remoteId}`);
 					return;
 				}
 				if (snapshot) {
@@ -1757,15 +1715,11 @@ async function startComputerPeer() {
 				}
 				try {
 					const { messages, added } = await syncConversation(today, message.messages);
-					console.warn(`[History] Merged: channel=${today}, peer=${remoteId}, type=${message.type}, received=${message.messages.length}, added=${added.length}, total=${messages.length}`);
+					console.warn(`[History] Merged: channel=[private], peer=${remoteId}, type=${message.type}, received=${message.messages.length}, added=${added.length}, total=${messages.length}`);
 					void requestHistoryFiles(today, messages).catch(error => {
-						console.error(`[Files] Request failed: channel=${today}, error=${error.stack || error.message}`);
+						console.error(`[Files] Request failed: channel=[private], error=${error.stack || error.message}`);
 						trigger_error(error);
 					});
-					if (activeChatSessionId === today && added.some(entry => entry.role === 'channel' ||
-						(entry.role === 'membership' && entry.action === 'created'))) {
-						setActiveChannelTitle(channelTitleFromHistory(messages));
-					}
 					if (added.length) {
 						for (const other of links.values()) {
 							if (other === link || other.today !== today || !other.ready || !other.connection.open) continue;
@@ -1791,7 +1745,7 @@ async function startComputerPeer() {
 					}
 					if (activeChatSessionId === today) await reloadChatFromStorage();
 				} catch (error) {
-					console.warn(`[History] Merge failed: channel=${today}, peer=${remoteId}, type=${message.type}, error=${error.stack || error.message}`);
+					console.warn(`[History] Merge failed: channel=[private], peer=${remoteId}, type=${message.type}, error=${error.stack || error.message}`);
 					trigger_error(error);
 				}
 				return;
@@ -1799,27 +1753,27 @@ async function startComputerPeer() {
 			if (link.ready) return;
 			try {
 				if (!incoming && message.type === 'connected') {
-					if (link.fromQr) console.info(`[QR] Host confirmed | channel=${today}`);
+					if (link.fromQr) console.info(`[QR] Host confirmed | channel=[private]`);
 					const peers = await saveConnectedPeers(today, remoteId);
 					const { displayName } = await readPersonalProfile(today);
 					if (connection.open) connection.send({ type: 'request-group-peers', today, peers, displayName, presenceChecks: true });
 					return;
 				}
 				if (message.type !== (incoming ? 'request-group-peers' : 'group-peers')) return;
-				if (connection.metadata?.join || link.fromQr) console.info(`[QR] Received ${message.type} | channel=${today}`);
+				if (connection.metadata?.join || link.fromQr) console.info(`[QR] Received ${message.type} | channel=[private]`);
 				const peers = await saveConnectedPeers(today, remoteId, message.peers);
 				if (handshakeLinks.get(key) !== link || !connection.open || link.ready) return;
 				link.ready = true;
 				rtc?.removeEventListener('connectionstatechange', releaseFailedAttempt);
 				clearTimeout(memberRetryTimers.get(key));
 				memberRetryTimers.delete(key);
-				saveRetryState(key, null);
+				saveRetryState(today, remoteId, null);
 				link.displayName = message.displayName;
-				if (typeof message.displayName === 'string') localStorage.setItem('astra-peer-name-' + today + ':' + remoteId, message.displayName.trim());
+				if (typeof message.displayName === 'string') localStorage.setItem('astra-peer-name-' + channelFileId(today) + ':' + remoteId, message.displayName.trim());
 				link.lastResponse = Date.now();
 				rtc?.addEventListener('iceconnectionstatechange', iceStateChanged);
 				if (message.presenceChecks === true) presenceTimer = setInterval(checkPresence, 2500);
-				console.info(`[RTC presence] channel=${today} | peer=${connection.peer} | pingEnabled=${message.presenceChecks === true}`);
+				console.info(`[RTC presence] channel=[private] | peer=${connection.peer} | pingEnabled=${message.presenceChecks === true}`);
 				if (replacing) {
 					replacementLinks.delete(key);
 					links.set(key, link);
@@ -1847,7 +1801,6 @@ async function startComputerPeer() {
 					await activateInvitation(invitation, link, incoming ? undefined : message.invitationRecords);
 					if (!connection.open) return;
 				}
-				announceChannelLicense([link]).catch(error => trigger_error(error));
 				if (locationSharingEnabled) {
 					publishLocation([link]).catch(error => trigger_error(error));
 				}
@@ -1859,7 +1812,7 @@ async function startComputerPeer() {
 					}
 					if (pendingHistoryRequest) await sendChannelSnapshot();
 				} catch (error) {
-					console.warn(`[History] Exchange failed: channel=${today}, peer=${remoteId}, error=${error.stack || error.message}`);
+					console.warn(`[History] Exchange failed: channel=[private], peer=${remoteId}, error=${error.stack || error.message}`);
 				}
 			} catch (error) {
 				finish(error);
@@ -1922,7 +1875,7 @@ async function startComputerPeer() {
 		refreshChannelMembers();
 		sendPendingDepartures();
 		computerStatus.textContent = '';
-		updateConnectQr();
+		updateConnectQr().catch(trigger_error);
 		setStorageData('.skia/host-peer-id.txt', computerPeer.id).catch(error => trigger_error(error));
 		connectInvitation();
 		if (document.hidden) reconnectGroupMembers();

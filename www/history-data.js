@@ -18,16 +18,6 @@ function latestChannelPositions(history) {
 	return positions;
 }
 
-function getTodayId(date = new Date()) {
-	const pad = (number) => String(number).padStart(2, '0');
-	return date.getFullYear().toString() +
-		pad(date.getMonth() + 1) +
-		pad(date.getDate()) +
-		pad(date.getHours()) +
-		pad(date.getMinutes()) +
-		pad(date.getSeconds());
-}
-
 
 function markChatDays(messages) {
 	const creationIndex = messages.findIndex(message => message.role === 'membership' && message.action === 'created');
@@ -38,7 +28,7 @@ function markChatDays(messages) {
 	return messages.map(message => {
 		const date = new Date(message.sentAt);
 		const day = message.sentAt && Number.isFinite(date.getTime())
-			? getTodayId(date).slice(0, 8).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')
+			? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 			: '';
 		const startsDay = day && day !== previousDay;
 		if (day) previousDay = day;
@@ -49,13 +39,8 @@ function markChatDays(messages) {
 	});
 }
 
-function channelTitleFromHistory(messages) {
-	return messages.findLast(entry => (entry.role === 'channel' && entry.action === 'renamed' ||
-		entry.role === 'membership' && entry.action === 'created') && typeof entry.title === 'string' && entry.title.trim())?.title || 'New Channel';
-}
-
 function getChatSessionJsonStorageKey(sessionId) {
-	return `.skia/chat-${sessionId}.json`;
+	return `.skia/chat-${channelFileId(sessionId)}.json`;
 }
 
 async function identifyHistoryMessages(history) {
@@ -73,8 +58,8 @@ async function identifyHistoryMessages(history) {
 }
 
 async function removeChannelAttachments(today, messageIds = null) {
-	if (!/^\d{14}$/.test(today)) return;
-	const prefix = today + '-';
+	if (!isValidChatSessionId(today)) return;
+	const prefix = channelFileId(today) + '-';
 	for (const name of await listStoredFileNames('.skia/attach')) {
 		if (!name.startsWith(prefix)) continue;
 		const messageId = name.slice(prefix.length, prefix.length + 36);
@@ -86,14 +71,14 @@ function historyFiles(today, messages) {
 	const files = new Map();
 	for (const message of messages) {
 		if (message.deleted || message.role !== 'user' || !/^[\da-f-]{36}$/i.test(message.id)) continue;
-		const prefix = `.skia/attach/${today}-${message.id}-`;
+		const prefix = `.skia/attach/${channelFileId(today)}-${message.id}-`;
 		for (const part of Array.isArray(message.content) ? message.content : []) {
 			const file = part.attachment;
 			if (typeof file?.path === 'string' && file.path.startsWith(prefix) &&
 				/^\d+\.[a-z0-9]+$/i.test(file.path.slice(prefix.length))) files.set(file.path, file);
 		}
 		if (['webm', 'ogg', 'm4a', 'wav'].includes(message.audioExtension)) {
-			const path = `.skia/transcription/${today}/${message.id}.${message.audioExtension}`;
+			const path = `.skia/transcription/${channelFileId(today)}/${message.id}.${message.audioExtension}`;
 			files.set(path, { size: message.audioSize, sha256: message.audioSha256, mimeType: { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' }[message.audioExtension] });
 		}
 	}
@@ -140,7 +125,7 @@ async function syncConversation(today, received, prepareLocalChange) {
 		for (const history of [local, received]) {
 			let precedingTime = 0;
 			for (let message of await identifyHistoryMessages(history)) {
-				if (history === received && message?.role === 'profile') continue;
+				if (message?.role === 'channel' || (history === received && message?.role === 'profile')) continue;
 				if (!message || typeof message.role !== 'string' ||
 					!(typeof message.content === 'string' || Array.isArray(message.content))) {
 					throw new Error('Invalid message in conversation history.');
@@ -217,7 +202,7 @@ async function syncConversation(today, received, prepareLocalChange) {
 		if (deletedIds.size) {
 			await removeChannelAttachments(today, deletedIds);
 			for (const id of deletedIds) {
-				for (const extension of ['webm', 'ogg', 'm4a', 'wav']) await removeStorageData(`.skia/transcription/${today}/${id}.${extension}`);
+				for (const extension of ['webm', 'ogg', 'm4a', 'wav']) await removeStorageData(`.skia/transcription/${channelFileId(today)}/${id}.${extension}`);
 			}
 		}
 		return { messages, added };

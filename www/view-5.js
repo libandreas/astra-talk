@@ -624,7 +624,9 @@ document.addEventListener('DOMContentLoaded', async function () {
 	const save = document.getElementById('save-chat-username');
 	const dialog = document.getElementById('channel-name-prompt');
 	const nameInput = document.getElementById('channel-display-name');
-	const titleInput = document.getElementById('new-group-title');
+	const licenseInput = document.getElementById('channel-license-key');
+	const purchase = document.getElementById('channel-purchase');
+	purchase.querySelector('a').href = APP_MARKETPLACE_PURCHASE_URL;
 	const closePrompt = dialog.querySelector('.close-button');
 	const submitName = dialog.querySelector('[type="submit"]');
 	const errorText = dialog.querySelector('[role="alert"]');
@@ -638,9 +640,10 @@ document.addEventListener('DOMContentLoaded', async function () {
 	function openPrompt(creating) {
 		document.getElementById('name-prompt-title').textContent = creating ? 'Create a channel' : 'Enter your name';
 		document.getElementById('name-prompt-description').textContent = creating
-			? 'Choose a name for your channel and the name other members will see.'
+			? 'Enter your name and a valid license key to create a channel.'
 			: 'Choose how other members see you in this channel.';
-		titleInput.disabled = titleInput.hidden = titleInput.labels[0].hidden = !creating;
+		licenseInput.disabled = licenseInput.hidden = licenseInput.labels[0].hidden = !creating;
+		purchase.hidden = !creating;
 		closePrompt.hidden = creating;
 		submitName.textContent = creating ? 'Create Channel' : 'Save name';
 		submitName.disabled = false;
@@ -742,12 +745,14 @@ document.addEventListener('DOMContentLoaded', async function () {
 	async function saveProfile(event) {
 		event.preventDefault();
 		const fromPrompt = event.currentTarget === nameInput.form;
-		if (fromPrompt && !titleInput.disabled) {
+		if (fromPrompt && !licenseInput.disabled) {
 			if (submitName.disabled) return;
 			submitName.disabled = true;
+			nameInput.readOnly = licenseInput.readOnly = true;
+			submitName.textContent = 'Checking license…';
 			errorText.hidden = true;
 			try {
-				await createFirstChannel(nameInput.value, titleInput.value);
+				await createFirstChannel(nameInput.value, licenseInput.value);
 				if (activeChatSessionId) await reloadChatFromStorage();
 			} catch (error) {
 				if (activeChatSessionId || !dialog.open) trigger_error(error);
@@ -756,6 +761,8 @@ document.addEventListener('DOMContentLoaded', async function () {
 					errorText.hidden = false;
 				}
 			} finally {
+				nameInput.readOnly = licenseInput.readOnly = false;
+				if (!licenseInput.disabled) submitName.textContent = 'Create Channel';
 				submitName.disabled = false;
 			}
 			return;

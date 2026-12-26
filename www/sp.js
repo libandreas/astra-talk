@@ -124,7 +124,7 @@ customElements.define('transcription-audio', class extends HTMLElement {
 		const { channel, message, extension } = this.dataset;
 		if (!isValidChatSessionId(channel) || !/^[a-f\d-]{36}$/i.test(message) || !['webm', 'ogg', 'm4a', 'wav'].includes(extension)) return;
 		try {
-			const audio = await getStorageData(`.skia/transcription/${channel}/${message}.${extension}`);
+			const audio = await getStorageData(`.skia/transcription/${channelFileId(channel)}/${message}.${extension}`);
 			if (!(audio instanceof Blob) || !this.isConnected || this.firstChild !== player || this.recordingFile) return;
 			const types = { webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', wav: 'audio/wav' };
 			this.recordingFile = new File([audio], `recording-${message}.${extension}`, { type: types[extension] });
@@ -145,7 +145,7 @@ customElements.define('transcription-audio', class extends HTMLElement {
 document.addEventListener('channel-file-saved', ({ detail }) => {
 	for (const audio of document.querySelectorAll('transcription-audio[data-message]')) {
 		const { channel, message, extension } = audio.dataset;
-		if (detail.path === `.skia/transcription/${channel}/${message}.${extension}`) audio.loadRecording();
+		if (detail.path === `.skia/transcription/${channelFileId(channel)}/${message}.${extension}`) audio.loadRecording();
 	}
 });
 
@@ -176,7 +176,7 @@ function renderChatMessage(message, channelId = activeChatSessionId, self, sourc
 	}
 	wrapper.dataset.payloadCount = '1';
 	if (message.id) wrapper.dataset.messageId = message.id;
-	if (message.role === 'membership' || message.role === 'channel' || message.role === 'location-sharing') {
+	if (message.role === 'membership' || message.role === 'location-sharing') {
 		wrapper.classList.add('membership-event');
 		const time = chatTimeFormat.format(new Date(message.sentAt));
 		const line = document.createElement('small');
@@ -184,8 +184,7 @@ function renderChatMessage(message, channelId = activeChatSessionId, self, sourc
 		const actor = message.actorName || message.actorPeerId;
 		const member = message.displayName || message.peerId;
 		const description = message.role === 'location-sharing' ? `${member} ${message.action === 'enabled' ? 'started' : 'stopped'} sharing location`
-			: message.role === 'channel' ? `${actor} renamed the channel to “${message.title}”`
-			: message.action === 'created' ? `${actor} created the channel “${message.title || 'New Channel'}”`
+			: message.action === 'created' ? `${actor} created the channel “${channelId}”`
 			: message.action === 'joined' ? `${actor} added ${member}`
 			: `${actor} removed ${member}`;
 		if (message.action === 'blocked' || message.action === 'unblocked') {
@@ -324,7 +323,7 @@ function renderChatMessage(message, channelId = activeChatSessionId, self, sourc
 	for (const part of parts) {
 		const file = part.attachment;
 		if (!file || typeof file.path !== 'string' ||
-			!/^\.skia\/attach\/\d{14}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(file.path)) {
+			!/^\.skia\/attach\/[a-f0-9]{64}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(file.path)) {
 			paragraph.append(document.createTextNode(part.text || ''));
 			continue;
 		}
@@ -441,7 +440,9 @@ async function handlePreChatSubmit({ userInput, position }) {
 	}
 	if (!content.some(part => part.type === 'attachment' || part.text.trim())) return;
 	const sessionId = await ensureActiveChatSession();
-	if (!sessionId || !await checkChannelTrial(sessionId)) return;
+	if (!sessionId) return;
+	await ensureChannelLicense(sessionId);
+	if (activeChatSessionId !== sessionId) return;
 	await sendChannelContent(sessionId, content, undefined, position);
 	userInput.replaceChildren();
 	userInput.dispatchEvent(new Event('input'));
@@ -460,14 +461,14 @@ async function sendChannelContent(sessionId, content, sentAt, position) {
 		attachmentNumber++;
 		const oldPath = file.path;
 		const isDraft = /^\.skia\/attach\/draft-[\da-f-]{36}$/i.test(oldPath);
-		if (!part.blob && !isDraft && !/^\.skia\/attach\/\d{14}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(oldPath)) {
+		if (!part.blob && !isDraft && !/^\.skia\/attach\/[a-f0-9]{64}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(oldPath)) {
 			throw new Error('Invalid attachment path.');
 		}
 		const blob = part.blob ?? await getStorageData(oldPath, { as: 'blob' });
 		delete part.blob;
 		if (!(blob instanceof Blob)) throw new Error('Please attach the file again.');
 		const extension = file.name.match(/\.([a-z0-9]+)$/i)?.[1] || 'bin';
-		file.path = `.skia/attach/${sessionId}-${messageId}-${attachmentNumber}.${extension}`;
+		file.path = `.skia/attach/${channelFileId(sessionId)}-${messageId}-${attachmentNumber}.${extension}`;
 		await setStorageData(file.path, blob);
 		file.size = blob.size;
 		file.sha256 = await fileDigest(blob);
@@ -491,7 +492,7 @@ async function handleChatSubmit() {
 	try {
 		const position = await getSharedPosition();
 		await handlePreChatSubmit({ userInput: input, position });
-		console.log(`[Chat] saved | sessionId=${activeChatSessionId}`);
+		console.log(`[Chat] saved | sessionId=[private]`);
 	} catch (error) {
 		console.error(`[Chat] save failed | error=${error.message}`);
 		trigger_error(error);

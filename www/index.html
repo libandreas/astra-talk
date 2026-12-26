@@ -7,6 +7,10 @@
     <meta name="description" content="Peer-to-peer live push-to-talk messaging with message history and location sharing, all in one place. Improve your communication today.">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta charset="UTF-8">
+	<script>
+		const initialChannelInvitation = location.hash.startsWith('#pd=') ? new URL(location.href) : null;
+		if (initialChannelInvitation) history.replaceState(history.state, '', location.pathname + location.search);
+	</script>
 	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 	<script src="mobile-console.js"></script>
 	<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -41,7 +45,7 @@
 	<!-- Core messages-->
 	<script defer src="sp.js"></script>
 	<script defer src="file-view-download.js"></script>
-	<script defer src="sp-clear.js"></script>
+	<script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 
 	<!-- Settings styles -->
 	<link rel="stylesheet" href="settings.css">
@@ -72,28 +76,6 @@
 	<!-- Drop box -->
 	<div id="drop-screen"></div>
 
-<div id="trial-license-screen" class="ufo-login-overlay" role="dialog" aria-modal="true" aria-labelledby="trial-license-title" lang="en" hidden>
- <div class="ufo-login-popup">
-  <div class="ufo-login-header">
-   <div class="ufo-error-icon" aria-hidden="true">&#128273;</div>
-   <h3 id="trial-license-title" class="ufo-login-title"></h3>
-   <p>Other members don’t need to enter a key.</p>
-  </div>
-  <div class="ufo-login-buttons">
-   <div class="ufo-login-main-buttons">
-    <button type="button" data-usage-submit-license class="login-btn white" style="width:100%;max-width:none"><span aria-hidden="true">🔑</span> Enter a License</button>
-   </div>
-  </div>
-  <div class="ufo-login-header">
-   <p>The license key provides permanent access and free updates.</p>
-  </div>
-  <button type="button" id="close-trial-license" class="ufo-login-close close-popup" aria-label="Close">&#10060;</button>
- </div>
-</div>
-
-
-
-
 	<dialog id="channel-name-prompt" class="ufo-login-overlay" aria-labelledby="name-prompt-title" aria-describedby="name-prompt-description">
 		<form class="ufo-login-popup">
 			<div class="ufo-login-header">
@@ -102,10 +84,14 @@
 				<p id="name-prompt-description">Choose how other members see you in this channel.</p>
 			</div>
 			<label for="channel-display-name">Your name</label>
-			<input id="channel-display-name" class="login-input" autocomplete="nickname" placeholder="e.g. Andreas" required pattern=".*\S.*" autofocus>
-			<label for="new-group-title" hidden>Channel name</label>
-			<input id="new-group-title" class="login-input" placeholder="e.g. Morning Shift" required pattern=".*\S.*" hidden disabled>
-			<p role="alert" hidden></p>
+			<input id="channel-display-name" class="login-input" autocomplete="nickname" placeholder="e.g. Andreas / Office" required pattern=".*\S.*" autofocus>
+			<label for="channel-license-key" hidden>License key</label>
+			<input id="channel-license-key" class="login-input" autocomplete="off" spellcheck="false" placeholder="Enter your license key" required pattern=".*\S.*" hidden disabled>
+			<div class="ufo-login-main-buttons" id="channel-purchase" hidden>
+				<a class="login-btn primary" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💎</span> Purchase</a>
+				<button type="button" class="login-btn white" disabled><span aria-hidden="true">📩</span> Request Demo</button>
+			</div>
+			<p class="ufo-login-header" role="alert" hidden></p>
 			<div class="ufo-login-main-buttons">
 				<button type="submit" class="login-btn white">Save name</button>
 			</div>
@@ -116,11 +102,6 @@
 	<div id="historydiv" style="display:none">
 		<div class="settings-box">
 			<div class="historybox">
-				<form id="rename-channel-form" class="settings-section" hidden>
-					<h4><label for="current-channel-name">Channel name</label></h4>
-					<div class="form-group"><input id="current-channel-name" class="settings-input" required></div>
-					<div class="button-row"><button class="btn primary-btn" type="submit">Rename Channel</button></div>
-				</form>
 				<section class="settings-section" aria-labelledby="leave-channel-heading">
 					<h4 id="leave-channel-heading">Leave Channel</h4>
 					<p>Leaving a channel deletes its history from this device.</p>
@@ -213,7 +194,7 @@
 					<h4><label for="license-key-input">License</label></h4>
 					<div class="form-group">
 						<input type="text" id="license-key-input" class="settings-input" autocomplete="off" spellcheck="false" placeholder="Enter a license key">
-						<p>Status: <span id="license-key-status" role="status" data-usage-text="The trial hasn’t started yet.">The trial hasn’t started yet.</span><span id="channel-license-status" role="status" hidden></span></p>
+						<p>Status: <span id="license-key-status" role="status" data-usage-text="The trial hasn’t started yet.">The trial hasn’t started yet.</span></p>
 					</div>
 				</section>
 
@@ -291,6 +272,7 @@
 					<h2 id="connect-title">Connect using QR</h2>
 					<p>Scan the QR code with your camera.</p>
 					<img id="computer-qr" alt="Connection QR code" hidden>
+					<p>Anyone with this invitation can see and copy your license key.</p>
 					<div id="connect-peer-details" class="form-group" hidden>
 						<p><label for="connect-url">Open the link below on your computer to join this channel. You can also share the link to invite someone else.</label></p>
 						<div>
@@ -337,13 +319,12 @@
 					</button>
 				</li>
 				<li class="channel-members"><ul id="channel-member-list" aria-label="Channel members"></ul></li>
-				<!-- <li data-purchase-menu hidden>🔑 Purchase License</li> -->
 			</ul>
 		<form class="col-3" id="chat-form" method="POST" enctype="multipart/form-data">
 			<div id="conversation-bar" role="group" aria-label="Channel navigation">
 				<button type="button" id="conversation-back" title="Open channel map" aria-label="Open channel map">
 					<span aria-hidden="true">🗺️</span>
-					<strong id="conversation-title">New Channel</strong>
+					<strong id="conversation-title"></strong>
 				</button>
 				<input id="conversation-search" type="search" aria-label="Search events" placeholder="Search events" hidden>
 				<button type="button" id="summarize-day" title="Open conversation in ChatGPT" aria-label="Open conversation in ChatGPT">

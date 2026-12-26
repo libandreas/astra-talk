@@ -7,7 +7,7 @@ function scheduleFileTimeout(today, path, request) {
 	clearTimeout(request.timer);
 	request.timer = setTimeout(async () => {
 		if (fileRequests.get(path) !== request) return;
-		console.warn(`[Files] Timeout: channel=${today}, path=${path}, request=${request.id}, peers=${request.asked.size}, incoming=${request.incoming.size}, live=${Boolean(request.live)}`);
+		console.warn(`[Files] Timeout: channel=[private], path=${path}, request=${request.id}, peers=${request.asked.size}, incoming=${request.incoming.size}, live=${Boolean(request.live)}`);
 		fileRequests.delete(path);
 		updateAttachmentTransfer(path, 'Transfer timed out. Waiting to retry…');
 		if (!request.live && !request.incoming.size) return;
@@ -24,7 +24,7 @@ function scheduleFileTimeout(today, path, request) {
 async function requestHistoryFiles(today, messages, onlyPath, livePeer) {
 	const peers = [...links.values()].filter(link => link.today === today && link.ready && link.connection.open);
 	if (!peers.length || getStorageRoute() !== 'opfs') {
-		console.warn(`[Files] Request skipped: channel=${today}, peers=${peers.length}, storage=${getStorageRoute()}`);
+		console.warn(`[Files] Request skipped: channel=[private], peers=${peers.length}, storage=${getStorageRoute()}`);
 		return;
 	}
 	for (const [path, file] of historyFiles(today, messages)) {
@@ -32,7 +32,7 @@ async function requestHistoryFiles(today, messages, onlyPath, livePeer) {
 		try {
 			if (await hasStoredFile(path)) continue;
 		} catch (error) {
-			console.error(`[Files] Lookup failed: channel=${today}, path=${path}, error=${error.stack || error.message}`);
+			console.error(`[Files] Lookup failed: channel=[private], path=${path}, error=${error.stack || error.message}`);
 			trigger_error(error);
 			continue;
 		}
@@ -53,7 +53,7 @@ async function requestHistoryFiles(today, messages, onlyPath, livePeer) {
 						.map(peer => peer.profile?.displayName || peer.displayName || peer.connection.peer);
 					updateAttachmentTransfer(path, `Waiting for ${names.join(', ')}…`);
 				}
-				console.warn(`[Files] Requested: channel=${today}, peer=${link.connection.peer}, path=${path}, request=${request.id}, expectedBytes=${file.size ?? 'unknown'}`);
+				console.warn(`[Files] Requested: channel=[private], peer=${link.connection.peer}, path=${path}, request=${request.id}, expectedBytes=${file.size ?? 'unknown'}`);
 			} catch (error) {
 				console.warn(`[Files] Request failed: ${error.message}`);
 			}
@@ -70,10 +70,10 @@ async function sendChannelFile(link, path, requestId) {
 		try {
 			const blob = await getStorageData(path, { as: 'blob' });
 			if (!(blob instanceof Blob)) {
-				console.warn(`[Files] Source missing: channel=${today}, peer=${link.connection.peer}, path=${path}, request=${requestId}`);
+				console.warn(`[Files] Source missing: channel=[private], peer=${link.connection.peer}, path=${path}, request=${requestId}`);
 				return;
 			}
-			console.warn(`[Files] Sending: channel=${today}, peer=${link.connection.peer}, path=${path}, request=${requestId}, bytes=${blob.size}`);
+			console.warn(`[Files] Sending: channel=[private], peer=${link.connection.peer}, path=${path}, request=${requestId}, bytes=${blob.size}`);
 			const chunkSize = 64 * 1024;
 			for (let offset = 0; offset < blob.size || offset === 0; offset += chunkSize) {
 				while (link.connection.open && sending.has(requestId) &&
@@ -103,7 +103,7 @@ async function handleChannelFile(link, packet) {
 		const stored = await getStorageData(key);
 		const history = typeof stored === 'string' ? JSON.parse(stored) : stored || [];
 		if (historyFiles(today, history).has(path)) await sendChannelFile(link, path, requestId);
-		else console.warn(`[Files] Request has no history reference: channel=${today}, peer=${link.connection.peer}, path=${path}, request=${requestId}`);
+		else console.warn(`[Files] Request has no history reference: channel=[private], peer=${link.connection.peer}, path=${path}, request=${requestId}`);
 		return;
 	}
 
@@ -171,7 +171,7 @@ async function handleChannelFile(link, packet) {
 	});
 	if (committed) {
 		document.dispatchEvent(new CustomEvent('channel-file-saved', { detail: { today, path } }));
-		console.warn(`[Files] Saved: channel=${today}, peer=${link.connection.peer}, path=${path}, bytes=${transfer.size}`);
+		console.warn(`[Files] Saved: channel=[private], peer=${link.connection.peer}, path=${path}, bytes=${transfer.size}`);
 		for (const connection of request.asked) {
 			if (connection !== link.connection && connection.open) connection.send({ type: 'cancel-channel-file', today, path, requestId });
 		}

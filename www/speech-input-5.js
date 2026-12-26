@@ -204,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			const [self, { displayName: ownName, vehicle: ownVehicle }, storedHistory, peers] = await Promise.all([
 				localPeerId,
 				readPersonalProfile(today),
-				today ? getStorageData(getChatSessionJsonStorageKey(today)) : null, today ? getStorageData(`.skia/connected-peers-${today}.json`) : null
+				today ? getStorageData(getChatSessionJsonStorageKey(today)) : null, today ? getStorageData(`.skia/connected-peers-${channelFileId(today)}.json`) : null
 			]);
 			if (version !== renderVersion || today !== activeChatSessionId) return;
 			const history = typeof storedHistory === 'string' ? JSON.parse(storedHistory) : storedHistory || [];
