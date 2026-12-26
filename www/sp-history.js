@@ -61,18 +61,27 @@ async function activateChatSession(sessionId) {
 	await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
 }
 
-async function createEmptyChatSession(title) {
-	if (!title?.trim()) throw new Error('Enter a channel name.');
-	const sessionId = await createUniqueChatSessionId();
-	const creation = await makeMembershipEvent('created', sessionId);
-	creation.title = title.trim();
-	await setStorageData(getChatSessionJsonStorageKey(sessionId), markChatDays([creation]));
-	selectChatSession(sessionId, title.trim());
-	document.dispatchEvent(new CustomEvent('channel-storage-created', { detail: sessionId }));
-	await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
-	await trimStoredChatSessions();
-	console.log(`[ChatHistory] session-created | sessionId=${sessionId}`);
-	return sessionId;
+async function createFirstChannel(name, title) {
+	if (!name.trim() || !title.trim()) throw new Error('Enter your name and a channel name.');
+	await navigator.locks.request('initialize-active-chat-session', async () => {
+		if (activeChatSessionId || openingInvitation) return;
+		const [existing] = await getStoredChatSessionIds();
+		if (existing) return activateChatSession(existing);
+
+		const sessionId = await createUniqueChatSessionId();
+		await savePersonalProfile(sessionId, name, '');
+		try {
+			const creation = await makeMembershipEvent('created', sessionId);
+			creation.title = title.trim();
+			await setStorageData(getChatSessionJsonStorageKey(sessionId), markChatDays([creation]));
+		} catch (error) {
+			await removeStorageData(`.skia/profile-${sessionId}.json`).catch(trigger_error);
+			throw error;
+		}
+		selectChatSession(sessionId, title.trim());
+		document.dispatchEvent(new CustomEvent('channel-storage-created', { detail: sessionId }));
+		await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
+	});
 }
 
 async function initializeActiveChatSession() {
@@ -97,7 +106,8 @@ async function initializeActiveChatSession() {
 		return storedSessionId;
 	}
 
-	return createEmptyChatSession('New Channel');
+	document.dispatchEvent(new Event('channel-required'));
+	return '';
 }
 
 async function ensureActiveChatSession() {
@@ -141,16 +151,6 @@ async function removeChatSessionStorage(sessionId) {
 	await removeStorageData(`.skia/profile-${sessionId}.json`);
 	const locationKey = `.skia/locations-${sessionId}.json`;
 	await navigator.locks.request(locationKey, () => removeStorageData(locationKey));
-}
-
-async function startNewChatSession(title) {
-	const previousSessionId = activeChatSessionId;
-
-	if (previousSessionId && !await chatSessionHasConversation(previousSessionId)) {
-		await removeChatSessionStorage(previousSessionId);
-	}
-
-	return createEmptyChatSession(title);
 }
 
 async function getStoredChatSessionIds() {
@@ -355,7 +355,6 @@ function setupChatHistoryButton() {
 
 window.ensureActiveChatSession = ensureActiveChatSession;
 window.getActiveChatJsonStorageKey = getActiveChatJsonStorageKey;
-window.startNewChatSession = startNewChatSession;
 window.renderChatHistory = renderChatHistory;
 
 window.addEventListener('load', setupChatHistoryButton);

@@ -98,10 +98,13 @@
 		<form class="ufo-login-popup">
 			<div class="ufo-login-header">
 				<div class="ufo-error-icon" aria-hidden="true">👤</div>
-				<h3 id="name-prompt-title" class="ufo-login-title"><label for="channel-display-name">Enter your name</label></h3>
+				<h3 id="name-prompt-title" class="ufo-login-title">Enter your name</h3>
 				<p id="name-prompt-description">Choose how other members see you in this channel.</p>
 			</div>
+			<label for="channel-display-name">Your name</label>
 			<input id="channel-display-name" class="login-input" autocomplete="nickname" placeholder="e.g. Andreas" required pattern=".*\S.*" autofocus>
+			<label for="new-group-title" hidden>Channel name</label>
+			<input id="new-group-title" class="login-input" placeholder="e.g. Morning Shift" required pattern=".*\S.*" hidden disabled>
 			<p role="alert" hidden></p>
 			<div class="ufo-login-main-buttons">
 				<button type="submit" class="login-btn white">Save name</button>
@@ -130,16 +133,6 @@
 					<p>Select a channel to continue the conversation.</p>
 				</div>
 				<div id="channel-history-list" role="group" aria-labelledby="channel-memberships-heading"></div>
-				<form id="new-group-form" class="settings-section" aria-labelledby="new-group-heading">
-					<h4 id="new-group-heading">Create New Channel</h4>
-					<div class="form-group">
-						<p><label for="new-group-title">Enter a name for your channel.</label></p>
-						<input type="text" id="new-group-title" class="settings-input" placeholder="e.g. Morning Shift" required pattern=".*\S.*">
-					</div>
-					<div class="button-row">
-						<button type="submit" id="new-group-button" class="btn primary-btn">Create New Channel</button>
-					</div>
-				</form>
 			</div>
 		</div>
 	</div>

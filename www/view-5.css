@@ -259,7 +259,6 @@ only screen and (min-width: 900px) {
 	display: none;
 }
 
-#new-group-button,
 #leave-channel-button {
 	width: 100%;
 }
@@ -2027,10 +2026,10 @@ blockquote {
 
 #settingsdiv .checkbox-label,
 #settingsdiv .radio-option label,
-:is(#settingsdiv, #new-group-form, #connect-panel) p,
+:is(#settingsdiv, #connect-panel) p,
 #settingsdiv small,
 #settingsdiv .field-hint,
-:is(#settingsdiv, #new-group-form) button {
+#settingsdiv button {
 	font-size: 17px;
 }
 
@@ -2887,7 +2886,7 @@ img[data-status] {
 	background: rgba(255, 255, 255, 0.95);
 	transform: scale(1.1);
 }
-#trial-license-screen[hidden], #trial-license-screen [hidden] { display: none !important; }
+#trial-license-screen[hidden], #trial-license-screen [hidden], #channel-name-prompt [hidden] { display: none !important; }
 :is(#trial-license-screen, #channel-name-prompt) { overflow-y: auto; color: white; }
 .ufo-login-popup,
 .ufo-login-popup small {

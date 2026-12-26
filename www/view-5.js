@@ -624,6 +624,8 @@ document.addEventListener('DOMContentLoaded', async function () {
 	const save = document.getElementById('save-chat-username');
 	const dialog = document.getElementById('channel-name-prompt');
 	const nameInput = document.getElementById('channel-display-name');
+	const titleInput = document.getElementById('new-group-title');
+	const closePrompt = dialog.querySelector('.close-button');
 	const submitName = dialog.querySelector('[type="submit"]');
 	const errorText = dialog.querySelector('[role="alert"]');
 	const composer = document.getElementById('user-input');
@@ -633,6 +635,24 @@ document.addEventListener('DOMContentLoaded', async function () {
 	let promptedForDraft = false;
 	let caret;
 
+	function openPrompt(creating) {
+		document.getElementById('name-prompt-title').textContent = creating ? 'Create a channel' : 'Enter your name';
+		document.getElementById('name-prompt-description').textContent = creating
+			? 'Choose a name for your channel and the name other members will see.'
+			: 'Choose how other members see you in this channel.';
+		titleInput.disabled = titleInput.hidden = titleInput.labels[0].hidden = !creating;
+		closePrompt.hidden = creating;
+		submitName.textContent = creating ? 'Create Channel' : 'Save name';
+		submitName.disabled = false;
+		errorText.hidden = true;
+		nameInput.form.reset();
+		dialog.showModal();
+	}
+
+	document.addEventListener('channel-required', () => {
+		if (!dialog.open && !activeChatSessionId && !openingInvitation) openPrompt(true);
+	});
+
 	function showNamePrompt() {
 		if (!current?.profile || current.today !== activeChatSessionId || current.profile.displayName?.trim() ||
 			current.saving || dialog.open) return;
@@ -641,12 +661,15 @@ document.addEventListener('DOMContentLoaded', async function () {
 		const selection = window.getSelection();
 		caret = document.activeElement === composer && selection?.rangeCount && composer.contains(selection.anchorNode)
 			? selection.getRangeAt(0).cloneRange() : null;
-		errorText.hidden = true;
-		nameInput.value = '';
-		dialog.showModal();
+		openPrompt(false);
 	}
 
-	dialog.querySelector('.close-button').addEventListener('click', () => dialog.close());
+	closePrompt.addEventListener('click', () => {
+		if (activeChatSessionId) dialog.close();
+	});
+	dialog.addEventListener('cancel', event => {
+		if (!activeChatSessionId) event.preventDefault();
+	});
 	dialog.addEventListener('keydown', event => {
 		if (event.key === 'Escape') event.stopPropagation();
 	});
@@ -718,9 +741,27 @@ document.addEventListener('DOMContentLoaded', async function () {
 
 	async function saveProfile(event) {
 		event.preventDefault();
+		const fromPrompt = event.currentTarget === nameInput.form;
+		if (fromPrompt && !titleInput.disabled) {
+			if (submitName.disabled) return;
+			submitName.disabled = true;
+			errorText.hidden = true;
+			try {
+				await createFirstChannel(nameInput.value, titleInput.value);
+				if (activeChatSessionId) await reloadChatFromStorage();
+			} catch (error) {
+				if (activeChatSessionId || !dialog.open) trigger_error(error);
+				else {
+					errorText.textContent = formatOriginalError(error);
+					errorText.hidden = false;
+				}
+			} finally {
+				submitName.disabled = false;
+			}
+			return;
+		}
 		const channel = current;
 		if (!channel?.profile || channel.saving || channel.today !== activeChatSessionId) return;
-		const fromPrompt = event.currentTarget === nameInput.form;
 		const name = fromPrompt ? nameInput.value : username.value;
 		const vehicle = fromPrompt ? channel.profile.vehicle : vehicleType.value.trim();
 		channel.saving = true;

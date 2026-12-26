@@ -1,30 +1,3 @@
-// πρώην chat-clear.js
-// Shared clear/new-chat behavior for apps that use the chat container.
-
-async function resetChatUiForNewSession() {
-	if (typeof closeAllModalsAndResetButtons === 'function') {
-		closeAllModalsAndResetButtons();
-	}
-
-	if (typeof update_chat_loading === 'function') {
-		update_chat_loading(false);
-	}
-	await reloadChatFromStorage();
-
-}
-
-async function clearChatForNewSession(title) {
-	if (isChatSaving) return;
-	const previousSessionId = typeof activeChatSessionId === 'string' ? activeChatSessionId : 'unknown';
-	console.log(`[ChatClear] start | previousSessionId=${previousSessionId || 'none'}`);
-	if (typeof startNewChatSession === 'function') {
-		await startNewChatSession(title);
-	}
-	await resetChatUiForNewSession();
-	const newSessionId = typeof activeChatSessionId === 'string' ? activeChatSessionId : 'unknown';
-	console.log(`[ChatClear] complete | sessionId=${newSessionId || 'none'}`);
-}
-
 document.getElementById('rename-channel-form').addEventListener('submit', async event => {
 	event.preventDefault();
 	const today = activeChatSessionId;
@@ -47,22 +20,4 @@ document.getElementById('rename-channel-form').addEventListener('submit', async 
 		}
 		trigger_correct(`Channel renamed to “${title}”.`);
 	} catch (error) { trigger_error(error); }
-});
-
-document.getElementById('new-group-form').addEventListener('submit', async event => {
-	event.preventDefault();
-	const form = event.currentTarget;
-	const button = document.getElementById('new-group-button');
-	if (isChatSaving || button.disabled) return;
-	button.disabled = true;
-	try {
-		const title = document.getElementById('new-group-title').value.trim();
-		await clearChatForNewSession(title);
-		form.reset();
-		trigger_correct(`Channel “${document.getElementById('conversation-title').innerHTML}” created.`);
-	} catch (error) {
-		trigger_error(error);
-	} finally {
-		button.disabled = false;
-	}
 });
