@@ -149,7 +149,7 @@ function closeSettingsPanelUI() {
 	settingsDiv.style.display = 'none';
 	settingsDiv.classList.remove('open');
 	if (settingsButton) {
-		settingsButton.firstChild.nodeValue = '⚙️';
+		settingsButton.firstChild.nodeValue = '📻';
 	}
 	restorePanelHistoryPosition();
 	return true;
@@ -517,7 +517,7 @@ function closeAllModalsAndResetButtons(openingPanel = false) {
 	connectButton.setAttribute('aria-label', 'Connect Peer');
 	connectButton.firstChild.nodeValue = '📲';
 	const settingsButton = document.getElementById('settings-button');
-	if (settingsButton) settingsButton.firstChild.nodeValue = '⚙️';
+	if (settingsButton) settingsButton.firstChild.nodeValue = '📻';
 
 }
 
