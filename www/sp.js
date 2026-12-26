@@ -215,7 +215,6 @@ function renderChatMessage(message, channelId = activeChatSessionId, self, sourc
 	const header = document.createElement('div');
 	header.className = 'model-name';
 	header.textContent = message.displayName || message.peerId || (assistant ? 'Assistant' : 'User');
-	if (message.vehicle) header.textContent += ' · ' + message.vehicle;
 	const sentAt = new Date(message.sentAt);
 	if (message.sentAt && Number.isFinite(sentAt.getTime())) {
 		const time = document.createElement('time');
@@ -323,7 +322,7 @@ function renderChatMessage(message, channelId = activeChatSessionId, self, sourc
 	for (const part of parts) {
 		const file = part.attachment;
 		if (!file || typeof file.path !== 'string' ||
-			!/^\.skia\/attach\/[a-f0-9]{64}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(file.path)) {
+			!file.path.startsWith(`.skia/attach/${channelId}-`) || !/^\.skia\/attach\/\d{14}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(file.path)) {
 			paragraph.append(document.createTextNode(part.text || ''));
 			continue;
 		}
@@ -461,7 +460,7 @@ async function sendChannelContent(sessionId, content, sentAt, position) {
 		attachmentNumber++;
 		const oldPath = file.path;
 		const isDraft = /^\.skia\/attach\/draft-[\da-f-]{36}$/i.test(oldPath);
-		if (!part.blob && !isDraft && !/^\.skia\/attach\/[a-f0-9]{64}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(oldPath)) {
+		if (!part.blob && !isDraft && !/^\.skia\/attach\/\d{14}-[\da-f-]{36}-\d+\.[a-z0-9]+$/i.test(oldPath)) {
 			throw new Error('Invalid attachment path.');
 		}
 		const blob = part.blob ?? await getStorageData(oldPath, { as: 'blob' });

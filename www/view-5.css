@@ -11,7 +11,7 @@ html {
 	scrollbar-gutter: stable;
 }
 
-html:has(:is(#settingsdiv, #historydiv, #connect-panel, #nav).open) {
+html:has(:is(#settingsdiv, #connect-panel, #nav).open) {
 	overflow-y: hidden;
 }
 
@@ -814,10 +814,6 @@ html[data-input-mode="speech"] .live-speech-message {
 	font-size: 18px;
 }
 
-#history-button {
-	cursor: pointer;
-}
-
 #top-bar :is(button:enabled, a[href]):is(:hover, :focus-visible, :active) {
 	background-color: #ffffff5e;
 }
@@ -994,12 +990,18 @@ html[data-input-mode="text"] #conversation-bar {
 }
 
 #conversation-back:has(#conversation-title:not([hidden])) {
-	flex: 1;
+	flex: 1 1 0;
+	overflow: hidden;
 	text-align: start;
+}
+
+#conversation-back > span {
+	flex: none;
 }
 
 #conversation-title {
 	flex: 1;
+	min-width: 0;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
@@ -1326,8 +1328,8 @@ to {
 	background: rgb(233 253 226 / 95%);
 }
 
-#historydiv .chat-item.selected,
-#historydiv .chat-item.selected:hover {
+#channel-history-list .chat-item.selected,
+#channel-history-list .chat-item.selected:hover {
 	background-color: #fff !important;
 	border-bottom: 3px solid limegreen;
 }
@@ -1356,22 +1358,22 @@ to {
 	margin-bottom: 9px;
 }
 
-#historydiv .chat-item {
+#channel-history-list .chat-item {
 	background-color: #fff;
 	color: #111;
 }
 
-#historydiv .chat-item h3 {
+#channel-history-list .chat-item h3 {
 	color: inherit;
 	font-size: 17px;
 	font-weight: 700;
 }
 
-#historydiv .chat-link > small {
+#channel-history-list .chat-link > small {
 	font-size: calc(0.833333em + 0.833333px);
 }
 
-#historydiv .chat-link {
+#channel-history-list .chat-link {
 	color: inherit;
 }
 
@@ -1421,11 +1423,11 @@ to {
 	overflow-wrap: anywhere;
 }
 
-#historydiv .chat-item {
+#channel-history-list .chat-item {
 	position: relative;
 }
 
-#historydiv .chat-link {
+#channel-history-list .chat-link {
 	padding-right: 48px;
 }
 
@@ -2901,9 +2903,6 @@ img[data-status] {
 	font-size: 17pt;
 	font-weight: 700;
 }
-#channel-purchase {
-	margin-bottom: 16px;
-}
 .login-btn.white {
 	background: linear-gradient(135deg, #ffffff 0%, #f5f5f5 50%, #e8e8e8 100%);
 	color: #171717;
@@ -2972,6 +2971,11 @@ img[data-status] {
 	display: flex;
 	align-items: baseline;
 	gap: .5em;
+}
+
+.membership-event > .chat-timestamp-row > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .chat-timestamp-row > time {

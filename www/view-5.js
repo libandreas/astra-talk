@@ -97,30 +97,9 @@ window.addEventListener('load', () => {
 	});
 });
 
-function openHistoryPanelUI() {
-	const historyDiv = document.getElementById('historydiv');
-	const historyButton = document.getElementById('history-button');
-	if (!historyDiv) {
-		return false;
-	}
-	if (typeof renderChatHistory === 'function') {
-		renderChatHistory().catch(error => trigger_error(error));
-	}
-
-	closeAllModalsAndResetButtons(true);
-	historyDiv.style.display = 'block';
-	historyDiv.classList.add('open');
-	document.dispatchEvent(new Event('panel-navigation'));
-	if (historyButton) {
-		historyButton.firstChild.nodeValue = '❌';
-	}
-	return true;
-}
-
 function getOpenPanels() {
 	return [
 		document.getElementById('connect-panel'),
-		document.getElementById('historydiv'),
 		document.getElementById('settingsdiv')
 	].filter(Boolean);
 }
@@ -521,7 +500,6 @@ function closeAllModalsAndResetButtons(openingPanel = false) {
 	// Modals
 	const modals = [
 		document.getElementById('connect-panel'),
-		document.getElementById('historydiv'),
 		document.getElementById('settingsdiv')
 	];
 	modals.forEach(div => {
@@ -538,8 +516,6 @@ function closeAllModalsAndResetButtons(openingPanel = false) {
 	connectButton.setAttribute('aria-expanded', 'false');
 	connectButton.setAttribute('aria-label', 'Connect Peer');
 	connectButton.firstChild.nodeValue = '📲';
-	const historyButton = document.getElementById('history-button');
-	if (historyButton) historyButton.firstChild.nodeValue = '📻';
 	const settingsButton = document.getElementById('settings-button');
 	if (settingsButton) settingsButton.firstChild.nodeValue = '⚙️';
 
@@ -620,13 +596,12 @@ async function saveDefaultLanguagePreference() {
 
 document.addEventListener('DOMContentLoaded', async function () {
 	const username = document.getElementById('chat-username');
-	const vehicleType = document.getElementById('vehicle-type');
 	const save = document.getElementById('save-chat-username');
 	const dialog = document.getElementById('channel-name-prompt');
 	const nameInput = document.getElementById('channel-display-name');
 	const licenseInput = document.getElementById('channel-license-key');
 	const purchase = document.getElementById('channel-purchase');
-	purchase.querySelector('a').href = APP_MARKETPLACE_PURCHASE_URL;
+	purchase.href = APP_MARKETPLACE_PURCHASE_URL;
 	const closePrompt = dialog.querySelector('.close-button');
 	const submitName = dialog.querySelector('[type="submit"]');
 	const errorText = dialog.querySelector('[role="alert"]');
@@ -637,20 +612,47 @@ document.addEventListener('DOMContentLoaded', async function () {
 	let promptedForDraft = false;
 	let caret;
 
-	function openPrompt(creating) {
-		document.getElementById('name-prompt-title').textContent = creating ? 'Create a channel' : 'Enter your name';
-		document.getElementById('name-prompt-description').textContent = creating
-			? 'Enter your name and a valid license key to create a channel.'
-			: 'Choose how other members see you in this channel.';
-		licenseInput.disabled = licenseInput.hidden = licenseInput.labels[0].hidden = !creating;
-		purchase.hidden = !creating;
-		closePrompt.hidden = creating;
-		submitName.textContent = creating ? 'Create Channel' : 'Save name';
+	let expiredChannel = '';
+	function openPrompt(creating, expired = false, creator = false) {
+		expiredChannel = expired ? activeChatSessionId : '';
+		const showLicense = creating || creator;
+		document.getElementById('name-prompt-title').textContent = expired ? 'Demo expired' :
+			creating ? 'Create a channel' : 'Enter a name';
+		document.getElementById('name-prompt-description').textContent = expired
+			? DEMO_EXPIRED_MESSAGE + (creator ? ' Enter a valid license key to continue.' : ' Waiting for the channel creator to activate a license.')
+			: creating ? 'Enter a name and a valid license key to start a channel. Leave the license key empty to try the 24-hour demo.'
+				: 'Choose how other members see you in this channel.';
+		nameInput.disabled = nameInput.hidden = nameInput.labels[0].hidden = expired;
+		licenseInput.disabled = licenseInput.hidden = licenseInput.labels[0].hidden = !showLicense;
+		purchase.hidden = !showLicense;
+		if (expired) submitName.after(purchase);
+		else submitName.before(purchase);
+		closePrompt.hidden = creating || expired;
+		submitName.textContent = expired ? (creator ? '🛸 Continue' : 'Leave Channel') : creating ? '🛸 Start' : 'Save name';
 		submitName.disabled = false;
 		errorText.hidden = true;
 		nameInput.form.reset();
-		dialog.showModal();
+		if (!dialog.open) dialog.showModal();
+		if (creator) licenseInput.focus();
 	}
+
+	async function showExpiredDemo(today) {
+		const self = await localPeerId;
+		const record = channelRecords.get(today);
+		if (activeChatSessionId !== today || !demoExpired(record) || (dialog.open && expiredChannel === today)) return;
+		openPrompt(false, true, record.creatorId === self);
+		trigger_error(DEMO_EXPIRED_MESSAGE);
+		const notice = document.body.firstElementChild;
+		if (notice?.matches('.erh-notification.erh-error')) dialog.append(notice);
+	}
+
+	document.addEventListener('demo-expired', ({ detail }) => showExpiredDemo(detail).catch(trigger_error));
+	document.addEventListener('channel-upgraded', ({ detail }) => {
+		if (expiredChannel !== detail) return;
+		expiredChannel = '';
+		dialog.close();
+		showNamePrompt();
+	});
 
 	document.addEventListener('channel-required', () => {
 		if (!dialog.open && !activeChatSessionId && !openingInvitation) openPrompt(true);
@@ -671,7 +673,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 		if (activeChatSessionId) dialog.close();
 	});
 	dialog.addEventListener('cancel', event => {
-		if (!activeChatSessionId) event.preventDefault();
+		if (!activeChatSessionId || expiredChannel) event.preventDefault();
 	});
 	dialog.addEventListener('keydown', event => {
 		if (event.key === 'Escape') event.stopPropagation();
@@ -723,9 +725,9 @@ document.addEventListener('DOMContentLoaded', async function () {
 		pending = false;
 		promptedForDraft = false;
 		caret = null;
+		expiredChannel = '';
 		if (dialog.open) dialog.close();
 		username.value = '';
-		vehicleType.value = '';
 		save.disabled = true;
 		if (!today) return;
 		try {
@@ -733,9 +735,9 @@ document.addEventListener('DOMContentLoaded', async function () {
 			if (current !== channel || activeChatSessionId !== today) return;
 			channel.profile = profile;
 			username.value = profile.displayName ?? '';
-			vehicleType.value = profile.vehicle ?? '';
 			save.disabled = submitName.disabled = false;
-			showNamePrompt();
+			if (demoExpired(channelRecords.get(today))) await showExpiredDemo(today);
+			else showNamePrompt();
 		} catch (error) {
 			trigger_error(error);
 		}
@@ -745,24 +747,32 @@ document.addEventListener('DOMContentLoaded', async function () {
 	async function saveProfile(event) {
 		event.preventDefault();
 		const fromPrompt = event.currentTarget === nameInput.form;
-		if (fromPrompt && !licenseInput.disabled) {
+		if (fromPrompt && (expiredChannel || !licenseInput.disabled)) {
 			if (submitName.disabled) return;
+			const upgrading = expiredChannel;
+			const label = submitName.textContent;
 			submitName.disabled = true;
 			nameInput.readOnly = licenseInput.readOnly = true;
-			submitName.textContent = 'Checking license…';
 			errorText.hidden = true;
 			try {
-				await createFirstChannel(nameInput.value, licenseInput.value);
+				if (upgrading && licenseInput.disabled) {
+					await deleteChatSession(upgrading);
+					return;
+				}
+				if (upgrading && !licenseInput.value.trim()) throw new Error('Enter a license key to continue.');
+				submitName.textContent = licenseInput.value.trim() ? 'Checking license…' : 'Starting demo…';
+				if (upgrading) await upgradeDemo(upgrading, licenseInput.value);
+				else await createFirstChannel(nameInput.value, licenseInput.value);
 				if (activeChatSessionId) await reloadChatFromStorage();
 			} catch (error) {
-				if (activeChatSessionId || !dialog.open) trigger_error(error);
+				if (!dialog.open || expiredChannel !== upgrading) trigger_error(error);
 				else {
 					errorText.textContent = formatOriginalError(error);
 					errorText.hidden = false;
 				}
 			} finally {
 				nameInput.readOnly = licenseInput.readOnly = false;
-				if (!licenseInput.disabled) submitName.textContent = 'Create Channel';
+				if (expiredChannel === upgrading && (upgrading || !licenseInput.disabled)) submitName.textContent = label;
 				submitName.disabled = false;
 			}
 			return;
@@ -770,18 +780,17 @@ document.addEventListener('DOMContentLoaded', async function () {
 		const channel = current;
 		if (!channel?.profile || channel.saving || channel.today !== activeChatSessionId) return;
 		const name = fromPrompt ? nameInput.value : username.value;
-		const vehicle = fromPrompt ? channel.profile.vehicle : vehicleType.value.trim();
 		channel.saving = true;
 		save.disabled = submitName.disabled = true;
 		try {
-			channel.profile = await savePersonalProfile(channel.today, name, vehicle);
+			channel.profile = await savePersonalProfile(channel.today, name);
 			if (current !== channel) return;
 			username.value = channel.profile.displayName;
 			if (!username.value) promptedForDraft = false;
 			pending = false;
 			if (fromPrompt) dialog.close();
 			else closeSettingsPanelUI();
-			trigger_correct('Profile saved.');
+			trigger_correct('Peer name saved.');
 		} catch (error) {
 			if (fromPrompt && current === channel && dialog.open) {
 				errorText.textContent = formatOriginalError(error);
@@ -1126,7 +1135,7 @@ document.addEventListener('chat-done', () => {
 
 window.addEventListener('load', function () {
 	const panels = [document.getElementById('nav'), ...getOpenPanels()];
-	const buttons = { nav: 'menud', 'connect-panel': 'connect-button', historydiv: 'history-button',
+	const buttons = { nav: 'menud', 'connect-panel': 'connect-button',
 		settingsdiv: 'settings-button' };
 	const root = document.documentElement;
 	let goingBack = false;
@@ -1168,8 +1177,7 @@ window.addEventListener('load', function () {
 				document.getElementById(target.mode === 'text' ? 'speech-input-edit' : 'conversation-back').click();
 			}
 			if (target.panel && open !== target.panel) {
-				if (target.panel === 'historydiv') openHistoryPanelUI();
-				else document.getElementById(buttons[target.panel])?.click();
+				document.getElementById(buttons[target.panel])?.click();
 			}
 		} finally {
 			restoringNavigation = false;

@@ -1,5 +1,5 @@
 // πρώην chat-history.js
-const ACTIVE_CHAT_SESSION_STORAGE_KEY = '.skia/active-channel.txt';
+const ACTIVE_CHAT_SESSION_STORAGE_KEY = '.skia/today.htm';
 const CHAT_SESSION_STORAGE_VERSION_KEY = '.skia/chat-session-storage-version.htm';
 const CHAT_SESSION_STORAGE_VERSION = '1';
 const MAX_CHAT_HISTORY_SESSIONS = 50;
@@ -8,8 +8,17 @@ let activeChatSessionId = '';
 const channelRecords = new Map();
 let openingInvitation = Boolean(initialChannelInvitation);
 
-function isValidChatSessionId(key) {
-	return channelRecords.has(key);
+function isValidChatSessionId(today) {
+	return typeof today === 'string' && /^\d{14}$/.test(today);
+}
+
+async function createUniqueChatSessionId() {
+	const now = Date.now();
+	for (let offset = 0; offset < 60; offset++) {
+		const today = getTodayId(new Date(now + offset * 1000));
+		if (!channelRecords.has(today) && !await chatSessionExists(today)) return today;
+	}
+	throw new Error('Could not allocate a channel ID. Try again shortly.');
 }
 
 async function chatSessionExists(key) {
@@ -18,51 +27,24 @@ async function chatSessionExists(key) {
 	return getStorageRoute() === 'local' ? await getStorageData(path) != null : hasStoredFile(path);
 }
 
-function channelFileId(key) {
-	const record = channelRecords.get(key);
-	if (!record) throw new Error('Unknown channel.');
-	return record.fileId;
+function channelFileId(today) {
+	if (!isValidChatSessionId(today)) throw new Error('Invalid channel ID.');
+	return today;
 }
 
-async function registerChannel(key, createdAt, verifiedAt) {
-	const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-	const fileId = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
-	const record = { key, fileId, createdAt, verifiedAt };
-	channelRecords.set(key, record);
-	return record;
-}
-
-async function verifyChannelKey(value) {
-	const key = normalizeLicenseKeyValue(value);
-	if (!key || /^\d{14}$/.test(key)) throw new Error('Enter a valid license key.');
-	const status = document.getElementById('license-key-status');
-	const previousStatus = status.dataset.licenseStatus;
-	const previousText = status.textContent;
-	let result;
-	try {
-		result = await validateLicenseKey(key);
-	} finally {
-		if (status.dataset.licenseStatus === MSG_MANAGER_LICENSE_STATUS.connecting &&
-			previousStatus !== MSG_MANAGER_LICENSE_STATUS.connecting) {
-			setLicenseStatus(previousStatus);
-			status.textContent = previousText;
-		}
-	}
-	if (!result.valid) throw new Error(result.error || result.status);
-	const previous = channelRecords.get(result.key);
-	if (previous) previous.verifiedAt = Date.now();
-	else await registerChannel(result.key, Date.now(), Date.now());
-	return result.key;
-}
-
-async function rememberChannel(key) {
-	const { fileId, createdAt, verifiedAt } = channelRecords.get(key);
-	await setStorageData(`.skia/channels/${fileId}.json`, { key, createdAt, verifiedAt });
+async function rememberChannel(record) {
+	const { today, creationId, creatorId, createdAt, licenseKey, verifiedAt, demoStartedAt } = record;
+	await setStorageData(`.skia/channels/${channelFileId(today)}.json`,
+		{ today, creationId, creatorId, createdAt, licenseKey, verifiedAt, demoStartedAt });
+	clearTimeout(channelRecords.get(today)?.timer);
+	channelRecords.set(today, record);
+	scheduleChannelCheck(today);
 }
 
 function setActiveChannelTitle(key) {
 	document.getElementById('conversation-title').textContent = key;
 	document.getElementById('leave-channel-title').textContent = key || 'channel';
+	document.getElementById('leave-channel-button').disabled = !key;
 }
 
 function selectChatSession(sessionId) {
@@ -73,28 +55,36 @@ function selectChatSession(sessionId) {
 }
 
 async function activateChatSession(sessionId) {
-	await rememberChannel(sessionId);
+	const record = channelRecords.get(sessionId);
+	if (!record) throw new Error('Unknown channel.');
+	if (!demoExpired(record)) await ensureChannelLicense(sessionId);
 	selectChatSession(sessionId);
 	await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
+	scheduleChannelCheck(sessionId);
 }
 
 async function createFirstChannel(name, licenseKey) {
-	if (!name.trim()) throw new Error('Enter your name.');
+	if (!name.trim()) throw new Error('Enter a name.');
 	await navigator.locks.request('initialize-active-chat-session', async () => {
 		if (activeChatSessionId || openingInvitation) return;
 		const [existing] = await getStoredChatSessionIds();
 		if (existing) return activateChatSession(existing);
 
-		const sessionId = await verifyChannelKey(licenseKey);
-		await savePersonalProfile(sessionId, name, '');
+		const key = licenseKey.trim() ? await verifyChannelKey(licenseKey) : DEMO_LICENSE_KEY;
+		const sessionId = await createUniqueChatSessionId();
+		const demoStartedAt = key === DEMO_LICENSE_KEY ? await demoStartTime() : null;
 		try {
+			await savePersonalProfile(sessionId, name);
 			const creation = await makeMembershipEvent('created', sessionId);
-			await rememberChannel(sessionId);
+			await rememberChannel({
+				today: sessionId, creationId: creation.id, creatorId: creation.peerId,
+				createdAt: Date.parse(creation.sentAt), licenseKey: key, verifiedAt: Date.now(), demoStartedAt
+			});
 			await setStorageData(getChatSessionJsonStorageKey(sessionId), markChatDays([creation]));
 		} catch (error) {
 			await removeStorageData(`.skia/channels/${channelFileId(sessionId)}.json`).catch(trigger_error);
 			await removeStorageData(`.skia/profile-${channelFileId(sessionId)}.json`).catch(trigger_error);
-			channelRecords.delete(sessionId);
+			forgetChannel(sessionId);
 			throw error;
 		}
 		selectChatSession(sessionId);
@@ -167,21 +157,23 @@ async function removeChatSessionStorage(sessionId) {
 async function getStoredChatSessionIds() {
 	const sessions = [];
 	for (const filename of await listStoredFileNames('.skia/channels')) {
-		if (!/^[a-f0-9]{64}\.json$/.test(filename)) continue;
+		if (!/^\d{14}\.json$/.test(filename)) continue;
 		try {
 			const record = await getStorageData('.skia/channels/' + filename);
-			if (!record?.key || record.key !== normalizeLicenseKeyValue(record.key) ||
+			if (!isValidChatSessionId(record?.today) || filename !== record.today + '.json' ||
+				!record.creationId || !record.creatorId || !record.licenseKey ||
 				!Number.isFinite(record.createdAt) || !Number.isFinite(record.verifiedAt)) continue;
-			const current = channelRecords.get(record.key) ||
-				await registerChannel(record.key, record.createdAt, record.verifiedAt);
-			if (filename !== current.fileId + '.json') continue;
-			current.createdAt = record.createdAt;
-			if (await chatSessionExists(record.key)) sessions.push(current);
+			if (!await chatSessionExists(record.today)) continue;
+			if (!channelRecords.has(record.today)) {
+				channelRecords.set(record.today, record);
+				scheduleChannelCheck(record.today);
+			}
+			sessions.push(record);
 		} catch (error) {
 			trigger_error(error);
 		}
 	}
-	return sessions.sort((a, b) => b.createdAt - a.createdAt).map(record => record.key);
+	return sessions.sort((a, b) => b.createdAt - a.createdAt).map(record => record.today);
 }
 
 async function trimStoredChatSessions() {
@@ -205,6 +197,7 @@ async function trimStoredChatSessions() {
 		}
 
 		await removeChatSessionStorage(sessionId);
+		forgetChannel(sessionId);
 		console.log(`[ChatHistory] session-trimmed | sessionId=[private]`);
 	}
 }
@@ -246,41 +239,43 @@ async function openChatSession(sessionId) {
 	await reloadChatFromStorage();
 }
 
+async function clearActiveChannel() {
+	activeChatSessionId = '';
+	document.dispatchEvent(new CustomEvent('active-group-changed', { detail: '' }));
+	setActiveChannelTitle('');
+	document.getElementById('active-group-date').textContent = '';
+	document.getElementById('chat-container').replaceChildren();
+	closeAllModalsAndResetButtons();
+	await removeStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY);
+	await ensureActiveChatSession();
+	await reloadChatFromStorage();
+}
+
 async function deleteChatSession(sessionId) {
 	if (isChatSaving) return;
-	if (!window.confirm('Leaving this conversation will remove it from your device. Other members may keep their copies.\n\nLeave this conversation?')) return;
+	if (!window.confirm('Leaving deletes the conversation on this device. Other members may keep their copies.\n\nLeave this conversation?')) return;
 	const departure = await makeMembershipEvent('removed', sessionId);
 	const recipients = (await getStorageData(`.skia/connected-peers-${channelFileId(sessionId)}.json`) || []).filter(id => id !== departure.peerId);
 	if (recipients.length) {
-		await setStorageData(`.skia/departure-${departure.id}.json`, { today: sessionId, departure, recipients });
+		const { creationId } = channelRecords.get(sessionId);
+		await setStorageData(`.skia/departure-${departure.id}.json`, { today: sessionId, creationId, departure, recipients });
 	}
 	await removeChatSessionStorage(sessionId);
 	await removeStorageData(`.skia/connected-peers-${channelFileId(sessionId)}.json`);
 	document.dispatchEvent(new CustomEvent('group-left', { detail: sessionId }));
-	channelRecords.delete(sessionId);
+	forgetChannel(sessionId);
 	console.log(`[ChatHistory] session-delete | sessionId=[private] | wasActive=${sessionId === activeChatSessionId}`);
 
-	if (sessionId === activeChatSessionId) {
-		activeChatSessionId = '';
-		document.dispatchEvent(new CustomEvent('active-group-changed', { detail: '' }));
-		setActiveChannelTitle('');
-		document.getElementById('active-group-date').textContent = '';
-		await removeStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY);
-		document.getElementById('chat-container').replaceChildren();
-		await ensureActiveChatSession();
-		await reloadChatFromStorage();
-		closeAllModalsAndResetButtons();
-	}
+	if (sessionId === activeChatSessionId) await clearActiveChannel();
 
-	await renderChatHistory();
 	trigger_correct(`You left “${sessionId}”.`);
 }
 
+/*
 async function renderChatHistory() {
 	const historyBox = document.getElementById('channel-history-list');
 	await ensureActiveChatSession();
 	const sessionIds = await removeInactiveEmptyChatSessions(await getStoredChatSessionIds());
-	document.getElementById('leave-channel-button').disabled = !activeChatSessionId;
 	const list = document.createDocumentFragment();
 
 	for (const sessionId of sessionIds) {
@@ -322,14 +317,9 @@ async function renderChatHistory() {
 	}
 	historyBox.replaceChildren(list);
 }
+*/
 
-function setupChatHistoryButton() {
-	const historyButton = document.getElementById('history-button');
-	if (!historyButton || historyButton.dataset.chatHistoryBound === 'true') {
-		return;
-	}
-
-	historyButton.dataset.chatHistoryBound = 'true';
+document.addEventListener('DOMContentLoaded', () => {
 	const leaveButton = document.getElementById('leave-channel-button');
 	leaveButton.addEventListener('click', async () => {
 		leaveButton.disabled = true;
@@ -341,20 +331,7 @@ function setupChatHistoryButton() {
 			leaveButton.disabled = !activeChatSessionId;
 		}
 	});
-	historyButton.addEventListener('click', async function (event) {
-		event.preventDefault();
-		const historyDiv = document.getElementById('historydiv');
-		if (historyDiv?.classList.contains('open')) {
-			closeAllModalsAndResetButtons();
-			return;
-		}
-
-		openHistoryPanelUI();
-	});
-}
+});
 
 window.ensureActiveChatSession = ensureActiveChatSession;
 window.getActiveChatJsonStorageKey = getActiveChatJsonStorageKey;
-window.renderChatHistory = renderChatHistory;
-
-window.addEventListener('load', setupChatHistoryButton);

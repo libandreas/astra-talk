@@ -4,12 +4,16 @@
 <head>
 	<title>Astra Talk</title>
 	<meta property="og:image" content="https://libandreas.github.io/astra-talk/facebook-wallpaper-5.webp">
-    <meta name="description" content="Peer-to-peer live push-to-talk messaging with message history and location sharing, all in one place. Improve your communication today.">
+    <meta name="description" content="Peer-to-peer live push-to-talk messaging with message history and location sharing, all in one place.">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta charset="UTF-8">
 	<script>
-		const initialChannelInvitation = location.hash.startsWith('#pd=') ? new URL(location.href) : null;
-		if (initialChannelInvitation) history.replaceState(history.state, '', location.pathname + location.search);
+		const initialChannelInvitation = new URLSearchParams(location.search).has('pd') ? new URL(location.href) : null;
+		if (initialChannelInvitation) {
+			const cleanUrl = new URL(location.href);
+			for (const key of ['pd', 'today', 'tk']) cleanUrl.searchParams.delete(key);
+			history.replaceState(history.state, '', cleanUrl);
+		}
 	</script>
 	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 	<script src="mobile-console.js"></script>
@@ -32,7 +36,6 @@
 	<!-- Tools -->
 	<script defer src="user-actions.js"></script>
 	<script defer src="tab-shared-5.js"></script>
-	<script defer src="../common/message-manager-trial.js"></script>
 
 	<!-- Storage adapter for unified storage interface -->
 	<script src="../common/storage-adapter-opfs.js"></script>
@@ -80,28 +83,35 @@
 		<form class="ufo-login-popup">
 			<div class="ufo-login-header">
 				<div class="ufo-error-icon" aria-hidden="true">👤</div>
-				<h3 id="name-prompt-title" class="ufo-login-title">Enter your name</h3>
+				<h3 id="name-prompt-title" class="ufo-login-title">Enter a name</h3>
 				<p id="name-prompt-description">Choose how other members see you in this channel.</p>
 			</div>
-			<label for="channel-display-name">Your name</label>
+			<label for="channel-display-name">Name</label>
 			<input id="channel-display-name" class="login-input" autocomplete="nickname" placeholder="e.g. Andreas / Office" required pattern=".*\S.*" autofocus>
 			<label for="channel-license-key" hidden>License key</label>
-			<input id="channel-license-key" class="login-input" autocomplete="off" spellcheck="false" placeholder="Enter your license key" required pattern=".*\S.*" hidden disabled>
-			<div class="ufo-login-main-buttons" id="channel-purchase" hidden>
-				<a class="login-btn primary" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">💎</span> Purchase</a>
-				<button type="button" class="login-btn white" disabled><span aria-hidden="true">📩</span> Request Demo</button>
-			</div>
+			<input id="channel-license-key" class="login-input" autocomplete="off" spellcheck="false" placeholder="Enter a license key" hidden disabled>
 			<p class="ufo-login-header" role="alert" hidden></p>
 			<div class="ufo-login-main-buttons">
+				<a id="channel-purchase" class="login-btn primary" target="_blank" rel="noopener noreferrer" hidden><span aria-hidden="true">💎</span> Purchase</a>
 				<button type="submit" class="login-btn white">Save name</button>
 			</div>
 			<button type="button" class="ufo-login-close close-button" aria-label="Close">❌</button>
 		</form>
 	</dialog>
 
-	<div id="historydiv" style="display:none">
+	<!-- Combined Settings box -->
+	<div id="settingsdiv">
 		<div class="settings-box">
 			<div class="historybox">
+				<form class="settings-section">
+					<h4>Peer Name</h4>
+					<div class="form-group">
+						<p><label for="chat-username">Name / Role / Vehicle</label></p>
+						<input type="text" id="chat-username" class="settings-input" autocomplete="nickname" placeholder="e.g. Andreas / Driver / Truck 1">
+					</div>
+					<div class="button-row"><button type="submit" id="save-chat-username" class="btn primary-btn">Save Peer Name</button></div>
+				</form>
+
 				<section class="settings-section" aria-labelledby="leave-channel-heading">
 					<h4 id="leave-channel-heading">Leave Channel</h4>
 					<p>Leaving a channel deletes its history from this device.</p>
@@ -109,31 +119,14 @@
 						<button type="button" id="leave-channel-button" class="btn primary-btn" disabled>Remove me from <span id="leave-channel-title">channel</span></button>
 					</div>
 				</section>
+
+				<!--
 				<div class="settings-section">
 					<h4 id="channel-memberships-heading">Select Channel</h4>
 					<p>Select a channel to continue the conversation.</p>
 				</div>
 				<div id="channel-history-list" role="group" aria-labelledby="channel-memberships-heading"></div>
-			</div>
-		</div>
-	</div>
-
-	<!-- Combined Settings box -->
-	<div id="settingsdiv">
-		<div class="settings-box">
-			<div class="historybox">
-				<form class="settings-section">
-					<h4>Username / Name</h4>
-					<div class="form-group">
-						<p><label for="chat-username">Your name in this channel.</label></p>
-						<input type="text" id="chat-username" class="settings-input" autocomplete="nickname" placeholder="e.g. Ismini Markou">
-					</div>
-					<div class="form-group">
-						<p><label for="vehicle-type">Vehicle / Role</label></p>
-						<input type="text" id="vehicle-type" class="settings-input" placeholder="e.g. Truck No. 1">
-					</div>
-					<div class="button-row"><button type="submit" id="save-chat-username" class="btn primary-btn">Save profile details</button></div>
-				</form>
+				-->
 
 				<!-- Default Language Section -->
 				<div class="settings-section">
@@ -174,7 +167,7 @@
 							<option value="tr-TR">Turkish</option>
 							<option value="vi-VN">Vietnamese</option>
 						</select>
-						<p id="chat-language-description">Choose the spoken language for transcription. On Automatic, NoteTakers detects the language and Web Speech uses the browser language. Parakeet always detects the language.</p>
+						<p id="chat-language-description">Choose the spoken language for transcription.</p>
 					</div>
 				</div>
 
@@ -194,14 +187,14 @@
 					<h4><label for="license-key-input">License</label></h4>
 					<div class="form-group">
 						<input type="text" id="license-key-input" class="settings-input" autocomplete="off" spellcheck="false" placeholder="Enter a license key">
-						<p>Status: <span id="license-key-status" role="status" data-usage-text="The trial hasn’t started yet.">The trial hasn’t started yet.</span></p>
+						<p>Status: <span id="license-key-status" role="status">No license key entered.</span></p>
 					</div>
 				</section>
 
 				<section class="settings-section" aria-labelledby="transcription-heading">
 					<h4 id="transcription-heading">Audio transcription settings</h4>
 					<div class="form-group" role="radiogroup" aria-labelledby="transcription-heading" aria-describedby="transcription-description">
-						<p id="transcription-description">Choose your preferred transcription engine. Use the Web Speech API only on a computer.</p>
+						<p id="transcription-description">Select a transcription engine. Web Speech API is for desktop use only.</p>
 						<label class="checkbox-label"><input type="radio" name="transcription-engine" value="notetakers" checked aria-describedby="notetakers-description"> NoteTakers (Cloud)</label>
 						<label class="checkbox-label"><input type="radio" name="transcription-engine" value="web-speech"> Web Speech API (SpeechRecognition)</label>
 						<label class="checkbox-label"><input type="radio" name="transcription-engine" value="parakeet-tdt-0.6b-v3"> NVIDIA Parakeet TDT 0.6B v3 Ultra</label>
@@ -247,7 +240,7 @@
 						<button type="button" id="enable-channel-audio" class="btn primary-btn">Enable autoplay</button>
 					</div>
 						<a id="channel-sample-file" download="astra-talk-test.webm" hidden>Download test audio</a>
-					<p id="channel-audio-status" role="status" hidden>Autoplay is already enabled on your device.</p>
+					<p id="channel-audio-status" role="status" hidden>Autoplay is enabled.</p>
 					<h4><label for="turn-mode">TURN server settings</label></h4>
 					<div class="form-group">
 						<select id="turn-mode" class="settings-input" aria-describedby="turn-description turn-status">
@@ -270,11 +263,10 @@
 			<div class="historybox">
 				<section class="settings-section">
 					<h2 id="connect-title">Connect using QR</h2>
-					<p>Scan the QR code with your camera.</p>
+					<p>Scan the QR code to join.</p>
 					<img id="computer-qr" alt="Connection QR code" hidden>
-					<p>Anyone with this invitation can see and copy your license key.</p>
 					<div id="connect-peer-details" class="form-group" hidden>
-						<p><label for="connect-url">Open the link below on your computer to join this channel. You can also share the link to invite someone else.</label></p>
+						<p><label for="connect-url">Open this link to join the channel or share it to invite someone.</label></p>
 						<div>
 							<input id="connect-url" class="settings-input" type="url" readonly>
 							<button type="button" id="share-connect-url" title="Share channel invitation" aria-label="Share channel invitation">📤</button>
@@ -283,11 +275,14 @@
 					</div>
 					<p id="computer-status" role="status"></p>
 				</section>
+				<!--
 				<section class="settings-section" style="width: 100%; box-sizing: border-box;">
 					<h2 style="text-align: center;">Connect to another channel</h2>
 					<p style="text-align: center;">Open the camera and scan a channel QR code to join.</p>
 					<button type="button" id="connect-camera-button" class="btn primary-btn" style="width: 100%;">Open camera</button>
 				</section>
+				-->
+				<!--
 				<section class="settings-section">
 					<h2 style="text-align: center;">Manual Connect</h2>
 					<form id="manual-connect-form">
@@ -298,6 +293,7 @@
 						<button type="submit" class="btn primary-btn" style="width: 100%;">Connect</button>
 					</form>
 				</section>
+				-->
 			</div>
 		</div>
 	</section>
@@ -305,7 +301,6 @@
 			<div id="top-bar">
 				<button type="button" id="menud" title="Menu / Users" aria-label="Menu / Users" aria-controls="nav" aria-expanded="false"><img src="menu_weather-5.png" width="19" height="19" alt=""><span class="desktop">Menu</span></button>
 				<button type="button" id="menux" title="Close Menu / Users" aria-label="Close Menu / Users" aria-controls="nav" aria-expanded="true">❌<span class="desktop">Menu</span></button>
-				<button type="button" id="history-button" aria-label="Channels" title="Channels">📻<span class="desktop">Channels</span></button>
 				<button type="button" id="settings-button" aria-label="Settings" title="Settings">⚙️<span class="desktop">Settings</span></button>
 				<button type="button" id="share-invitation" aria-label="Connect &amp; Share" title="Connect &amp; Share">📤<span class="desktop">Connect &amp; Share</span></button>
 				<button type="button" id="connect-button" aria-controls="connect-panel" aria-expanded="false" title="Connect Peer" aria-label="Connect Peer">📲<span class="desktop">Connect Peer</span></button>
@@ -315,7 +310,7 @@
 				<li class="install-app-banner">
 					<button type="button" id="install-astra-talk" disabled>
 						<span aria-hidden="true">⬇️</span> <span class="install-app-label" aria-live="polite">Install App</span>
-						<span class="install-app-description">Install Astra Talk on your device</span>
+						<span class="install-app-description">Install on this device</span>
 					</button>
 				</li>
 				<li class="channel-members"><ul id="channel-member-list" aria-label="Channel members"></ul></li>

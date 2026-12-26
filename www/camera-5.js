@@ -46,9 +46,9 @@ async function scanInvitations(version) {
 			let url;
 			try { url = new URL(result.text); } catch { url = null; }
 			const appUrl = new URL('index.html', window.location.href);
-			const params = new URLSearchParams(url?.hash.slice(1));
+			const params = url?.searchParams;
 			if (url?.origin === appUrl.origin && url.pathname === appUrl.pathname &&
-				/^[a-zA-Z0-9_-]+$/.test(params.get('pd') || '') && params.get('today') && params.get('tk')) {
+				/^[a-zA-Z0-9_-]+$/.test(params.get('pd') || '') && /^\d{14}$/.test(params.get('today') || '') && !params.has('ls') && params.get('tk')) {
 				qrFrame.hidden = true;
 				cameraStatus.textContent = 'Connecting…';
 				qrConsole.info(`[QR] Code scanned | camera-5.js build=20261213.1 | opener=${Boolean(window.opener && !window.opener.closed)}`);
@@ -131,7 +131,7 @@ async function startCamera(deviceId = null) {
 		if (error.name === 'NotFoundError') {
 			cameraStatus.textContent = 'No camera found.';
 		} else if (error.name === 'NotAllowedError') {
-			cameraStatus.textContent = 'Camera access denied. Allow camera access in your browser.';
+			cameraStatus.textContent = 'Camera access denied. Enable camera access in the browser.';
 		} else if (error.name === 'NotReadableError') {
 			cameraStatus.textContent = 'Camera unavailable. It may be in use by another application.';
 		} else {

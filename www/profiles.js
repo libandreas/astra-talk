@@ -1,23 +1,23 @@
 async function readPersonalProfile(channelId) {
-	return (channelId && await getStorageData(`.skia/profile-${channelFileId(channelId)}.json`)) || { displayName: '', vehicle: '' };
+	const profile = channelId && await getStorageData(`.skia/profile-${channelFileId(channelId)}.json`);
+	return { displayName: profile?.displayName ?? '' };
 }
 
-async function savePersonalProfile(channelId, name, vehicle) {
-	const displayName = name.trim().replace(/\s+/gu, ' ').replace(/\p{L}[\p{L}\p{M}]*/gu, word =>
-		word[0].toLocaleUpperCase() + word.slice(1).toLocaleLowerCase());
-	const profile = { displayName, vehicle };
+async function savePersonalProfile(channelId, name) {
+	const displayName = name.trim().replace(/\s+/gu, ' ');
+	const profile = { displayName };
 	await setStorageData(`.skia/profile-${channelFileId(channelId)}.json`, profile);
 	document.dispatchEvent(new CustomEvent('username-saved', { detail: channelId }));
 	return profile;
 }
 
 function channelMemberLabel(today, id, self, personal, history, members) {
-	if (id === self) return { name: personal?.displayName?.trim() || id, vehicle: personal?.vehicle };
+	if (id === self) return personal?.displayName?.trim() || id;
 	const details = links.get(today + ':' + id)?.profile;
 	const profile = details && typeof details.displayName === 'string' ? details : latestMemberDetails(history, id);
 	const savedName = localStorage.getItem('astra-peer-name-' + channelFileId(today) + ':' + id);
 	const name = savedName ?? profile?.displayName ?? members.get(id);
-	return { name: name || id, vehicle: profile?.vehicle };
+	return name || id;
 }
 
 function latestMemberDetails(history, peerId) {

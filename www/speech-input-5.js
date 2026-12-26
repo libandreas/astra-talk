@@ -201,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		if (!channelMap || today !== activeChatSessionId) return;
 		const version = ++renderVersion;
 		try {
-			const [self, { displayName: ownName, vehicle: ownVehicle }, storedHistory, peers] = await Promise.all([
+			const [self, { displayName: ownName }, storedHistory, peers] = await Promise.all([
 				localPeerId,
 				readPersonalProfile(today),
 				today ? getStorageData(getChatSessionJsonStorageKey(today)) : null, today ? getStorageData(`.skia/connected-peers-${channelFileId(today)}.json`) : null
@@ -237,9 +237,9 @@ document.addEventListener('DOMContentLoaded', () => {
 					marker.on('click', () => label.click());
 					markers.set(id, marker);
 				}
-				const { name, vehicle } = channelMemberLabel(today, id, self, { displayName: ownName, vehicle: ownVehicle }, history, members);
+				const name = channelMemberLabel(today, id, self, { displayName: ownName }, history, members);
 				const label = marker.getTooltip().getContent();
-				label.replaceChildren(dot, ` ${name}${vehicle ? ' - ' + vehicle : ''}`);
+				label.replaceChildren(dot, ` ${name}`);
 				if (!performance.getEntriesByName('astra-map-label-rendered', 'mark').length) {
 					performance.mark('astra-map-label-rendered');
 					console.info(`[PWA execution] First map label rendered | star=${label.childNodes[1]?.textContent.startsWith('*')}`);

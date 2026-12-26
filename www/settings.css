@@ -1,4 +1,4 @@
-:is(#settingsdiv, #historydiv, #connect-panel, #settings-button, #history-button, #connect-button) {
+:is(#settingsdiv, #connect-panel, #settings-button, #connect-button) {
 	color-scheme: only light;
 }
 
@@ -14,7 +14,7 @@
 	color: #ff9a9a;
 }
 
-:is(#settingsdiv, #historydiv, #connect-panel) {
+:is(#settingsdiv, #connect-panel) {
 	display: none;
 	top: var(--top-bar-height);
 	bottom: var(--browser-bottom-inset);
@@ -42,17 +42,8 @@
 	padding-right: 0;
 }
 
-:is(#settingsdiv, #historydiv) > .settings-box {
+#settingsdiv > .settings-box {
 	padding-top: 1px;
-}
-
-#historydiv > .settings-box {
-	background: rgb(0 0 0 / 96%);
-	padding-bottom: 1px;
-}
-
-#historydiv .historybox {
-	padding-right: 9px;
 }
 
 .settings-box a {
@@ -183,13 +174,13 @@ button:not(#connect-panel button) {
 	text-align: left;
 }
 
-:is(#settingsdiv, #historydiv, #connect-panel, .user-profile) .settings-section :is(h4, p, p label, h4 label, .settings-input, button) {
+:is(#settingsdiv, #connect-panel, .user-profile) .settings-section :is(h4, p, p label, h4 label, .settings-input, button) {
 	font-family: inherit;
 	font-style: inherit;
 	font-size: 17px;
 }
 
-:is(#settingsdiv, #historydiv, #connect-panel, .user-profile) .settings-section :is(p, p label) {
+:is(#settingsdiv, #connect-panel, .user-profile) .settings-section :is(p, p label) {
 	font-weight: 400;
 	line-height: 1.5;
 }

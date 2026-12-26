@@ -18,6 +18,11 @@ function latestChannelPositions(history) {
 	return positions;
 }
 
+function getTodayId(date = new Date()) {
+	const pad = number => String(number).padStart(2, '0');
+	return date.getFullYear().toString() + pad(date.getMonth() + 1) + pad(date.getDate()) +
+		pad(date.getHours()) + pad(date.getMinutes()) + pad(date.getSeconds());
+}
 
 function markChatDays(messages) {
 	const creationIndex = messages.findIndex(message => message.role === 'membership' && message.action === 'created');
@@ -43,17 +48,23 @@ function getChatSessionJsonStorageKey(sessionId) {
 	return `.skia/chat-${channelFileId(sessionId)}.json`;
 }
 
+function withoutLegacyVehicle(message) {
+	if (!Object.hasOwn(message, 'vehicle')) return message;
+	const { vehicle, ...record } = message;
+	return record;
+}
+
 async function identifyHistoryMessages(history) {
 	const occurrences = new Map();
 	return Promise.all(history.map(async message => {
-		if (message.id) return message;
+		if (message.id) return withoutLegacyVehicle(message);
 		const { dayStart, ...original } = message;
 		const signature = JSON.stringify(original);
 		const count = (occurrences.get(signature) || 0) + 1;
 		occurrences.set(signature, count);
 		const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature));
 		const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-		return { ...message, id: `legacy-${hash}-${count}` };
+		return { ...withoutLegacyVehicle(message), id: `legacy-${hash}-${count}` };
 	}));
 }
 

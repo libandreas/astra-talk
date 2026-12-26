@@ -24,7 +24,7 @@ function handleNoteTakersFailure() {
 		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 	if (mobile) return;
 	selectTranscriptionEngine('web-speech');
-	trigger_warning('NoteTakers failed. Your transcription setting changed to Web Speech API.', true);
+	trigger_warning('NoteTakers failed. Switched to Web Speech API.', true);
 }
 
 function restartTranscriptions() {
@@ -116,7 +116,7 @@ voiceOutput.addEventListener('statechange', () => {
 
 // History and the recording can arrive in either order.
 document.addEventListener('channel-file-saved', async ({ detail: { today, path } }) => {
-	const match = /^\.skia\/transcription\/([a-f0-9]{64})\/([a-f\d-]{36})\.(?:webm|ogg|m4a|wav)$/i.exec(path);
+	const match = /^\.skia\/transcription\/(\d{14})\/([a-f\d-]{36})\.(?:webm|ogg|m4a|wav)$/i.exec(path);
 	if (!match || match[1] !== channelFileId(today)) return;
 	try {
 		const stored = await getStorageData(getChatSessionJsonStorageKey(today));

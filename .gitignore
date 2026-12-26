@@ -20,7 +20,6 @@
 !/common/errors-handler.css
 !/common/errors-handler.js
 !/common/functions.js
-!/common/message-manager-trial.js
 !/common/storage-adapter-opfs.js
 
 !/web/

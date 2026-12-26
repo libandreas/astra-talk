@@ -125,7 +125,7 @@ async function reloadChatFromStorage(receivedMessageId = null, sentHere = false)
 				? entry.content.map(part => part.text || part.attachment?.name).join(' ')
 				: entry.content);
 			const header = row.querySelector('.model-name, small.chat-timestamp-row');
-			const text = [entry.displayName, entry.role, entry.vehicle, header?.textContent,
+			const text = [entry.displayName, entry.role, header?.textContent,
 				row.querySelector('.chat-timestamp-row time')?.textContent, content].filter(Boolean).join(' ');
 			row.dataset.searchText = conversationSearchKeys(text).join('\n');
 		}
@@ -156,7 +156,6 @@ document.addEventListener("DOMContentLoaded", async function () {
 		await ensureActiveChatSession();
 		await reloadChatFromStorage();
 		await reloadUserInputFromStorage();
-		await renderChatHistory();
 	} catch (error) {
 		trigger_error(error);
 	}
