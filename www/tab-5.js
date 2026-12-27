@@ -2,11 +2,17 @@ const APP_SIGNED_LICENSE_PRODUCT = 'astra';
 const APP_GUMROAD_PRODUCT_IDS = ['w8HQJOjf9HmufgHwFSsp5g=='];
 const DEMO_LICENSE_KEY = 'DEMO-24-HOURS';
 const DEMO_EXPIRED_MESSAGE = 'The 24-hour demo has ended.';
-const APP_MARKETPLACE_PURCHASE_URL = 'https://andreaspa.gumroad.com/l/astra-talk';
 
 const CHANNEL_CHECK_INTERVAL = 24 * 60 * 60 * 1000;
 
-const MSG_MANAGER_LICENSE_STORAGE_KEY = '.skia/license.txt';
+// Local preview only. Disable this flag to skip the demo expiry screen.
+const PREVIEW_DEMO_EXPIRED = true;
+if (PREVIEW_DEMO_EXPIRED && /^(?:localhost|.*\.localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+	window.addEventListener('load', () => {
+		setTimeout(() => document.dispatchEvent(new Event('preview-demo-expired')), 2000);
+	}, { once: true });
+}
+
 const MSG_MANAGER_LICENSE_PREFIX = 'P-';
 const MSG_MANAGER_LICENSE_MARKER = 'Q7M9D2LX';
 const MSG_MANAGER_LICENSE_PAYLOAD_LENGTH = 12;
@@ -29,34 +35,6 @@ lbRF0uSQx8HXmSojbKd1e1Dclk3QQAl5DapISALHSxBuumCTwDV1stNamxVMqW8W
 -----END PUBLIC KEY-----`;
 
 let msgManagerLicensePublicKeyPromise = null;
-
-function setLicenseStatus(statusText, errorMessage) {
-	const statusElement = document.getElementById('license-key-status');
-	if (!statusElement) {
-		return;
-	}
-
-	const normalizedStatusText = String(statusText || MSG_MANAGER_LICENSE_STATUS.notFound);
-	statusElement.dataset.licenseStatus = normalizedStatusText;
-	const greek = document.documentElement.lang === 'el-GR';
-	let displayText = normalizedStatusText;
-	if (greek) {
-		const status = MSG_MANAGER_LICENSE_STATUS;
-		if (normalizedStatusText === status.notFound) displayText = 'Δεν έχει καταχωριστεί άδεια.';
-		else if (normalizedStatusText === status.connecting) displayText = 'Σύνδεση…';
-		else if (normalizedStatusText === status.connectionError) displayText = 'Σφάλμα σύνδεσης';
-		else if (normalizedStatusText === status.invalid) displayText = 'Η επαλήθευση της άδειας απέτυχε';
-		else if (normalizedStatusText.startsWith(status.valid)) {
-			displayText = 'Έγκυρη άδεια με ψηφιακή υπογραφή' + normalizedStatusText.slice(status.valid.length);
-		} else if (normalizedStatusText.startsWith(status.gumroadValid)) {
-			displayText = 'Έγκυρη άδεια μέσω Gumroad' + normalizedStatusText.slice(status.gumroadValid.length);
-		}
-	}
-	statusElement.textContent = errorMessage || displayText;
-	statusElement.classList.toggle('success', normalizedStatusText.startsWith(MSG_MANAGER_LICENSE_STATUS.valid) || normalizedStatusText.startsWith(MSG_MANAGER_LICENSE_STATUS.gumroadValid));
-	statusElement.classList.toggle('invalid', normalizedStatusText === MSG_MANAGER_LICENSE_STATUS.invalid || normalizedStatusText === MSG_MANAGER_LICENSE_STATUS.connectionError);
-
-}
 
 function normalizeLicenseKeyValue(rawValue) {
 	return String(rawValue || '').trim().toUpperCase();
@@ -95,7 +73,7 @@ async function getLicensePublicKey() {
 	return msgManagerLicensePublicKeyPromise;
 }
 
-async function validateLicenseKey(licenseKey, showStatus = true) {
+async function validateLicenseKey(licenseKey) {
 	const normalizedKey = normalizeLicenseKeyValue(licenseKey);
 	if (!normalizedKey) {
 		return {
@@ -119,7 +97,6 @@ async function validateLicenseKey(licenseKey, showStatus = true) {
 				};
 			}
 
-			if (showStatus) setLicenseStatus(MSG_MANAGER_LICENSE_STATUS.connecting);
 			let hadConnectionError = false;
 			let validationError = '';
 
@@ -290,222 +267,9 @@ async function validateLicenseKey(licenseKey, showStatus = true) {
 	};
 }
 
-function isLicenseValidationConnectionError(validationResult) {
-	return validationResult?.status === MSG_MANAGER_LICENSE_STATUS.connectionError;
-}
-
-async function loadLicenseKeyIntoInput() {
-	const licenseInput = document.getElementById('license-key-input');
-	if (!licenseInput) {
-		return;
-	}
-
-	try {
-		const storedLicenseKey = await getStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY);
-		const normalizedKey = normalizeLicenseKeyValue(storedLicenseKey);
-		licenseInput.value = normalizedKey;
-	} catch (error) {
-		console.warn(`[License] Failed to load license key into input: ${error?.stack || error?.message || String(error)}`);
-	}
-}
-
-async function refreshStoredLicenseStatus() {
-	try {
-		const storedLicenseKey = await getStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY);
-		const normalizedKey = normalizeLicenseKeyValue(storedLicenseKey);
-		const validationResult = await validateLicenseKey(normalizedKey);
-
-		setLicenseStatus(validationResult.status, validationResult.error);
-		if (!isLicenseValidationConnectionError(validationResult)) {
-			await setStorageData('.skia/active.txt', validationResult.valid ? '1' : '0');
-			document.dispatchEvent(new CustomEvent('license-status-changed', { detail: { licensed: validationResult.valid } }));
-		}
-
-		return validationResult;
-	} catch (error) {
-		console.warn(`[License] Failed to refresh stored license status: ${error?.stack || error?.message || String(error)}`);
-		setLicenseStatus(MSG_MANAGER_LICENSE_STATUS.connectionError, error?.message || String(error));
-		return {
-			valid: false,
-			status: MSG_MANAGER_LICENSE_STATUS.connectionError
-		};
-	}
-}
-
-async function saveLicenseKeyFromInput() {
-	const licenseInput = document.getElementById('license-key-input');
-	if (!licenseInput) {
-		return;
-	}
-
-	try {
-		const normalizedKey = normalizeLicenseKeyValue(licenseInput.value);
-		const validationResult = await validateLicenseKey(normalizedKey);
-
-		licenseInput.value = normalizedKey;
-		setLicenseStatus(validationResult.status, validationResult.error);
-
-		if (!normalizedKey) {
-			await Promise.all([
-				setStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY, ''),
-				setStorageData('.skia/active.txt', '0')
-			]);
-		} else if (isLicenseValidationConnectionError(validationResult)) {
-			await setStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY, normalizedKey);
-		} else if (!validationResult.valid) {
-			await Promise.all([
-				setStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY, normalizedKey),
-				setStorageData('.skia/active.txt', '0')
-			]);
-		} else {
-			await Promise.all([
-				setStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY, normalizedKey),
-				setStorageData('.skia/active.txt', '1')
-			]);
-		}
-		if (!isLicenseValidationConnectionError(validationResult)) {
-			document.dispatchEvent(new CustomEvent('license-status-changed', { detail: { licensed: validationResult.valid } }));
-		}
-	} catch (error) {
-		console.warn(`[License] Failed to save license key: ${error?.stack || error?.message || String(error)}`);
-		setLicenseStatus(MSG_MANAGER_LICENSE_STATUS.connectionError, error?.message || String(error));
-	}
-}
-
-async function refreshActiveLicenseIfNeeded() {
-	const now = Date.now();
-
-	try {
-		const lastCheckValue = await getStorageData('.skia/license-check.txt');
-		const lastCheckTimestamp = parseInt(String(lastCheckValue || '').trim(), 10);
-		if (Number.isFinite(lastCheckTimestamp) && lastCheckTimestamp > 0 && (now - lastCheckTimestamp) < CHANNEL_CHECK_INTERVAL) {
-			const [storedKey, active] = await Promise.all([
-				getStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY),
-				getStorageData('.skia/active.txt')
-			]);
-			const key = normalizeLicenseKeyValue(storedKey);
-			if (key.startsWith(MSG_MANAGER_LICENSE_PREFIX) && key.includes('.')) {
-				await refreshStoredLicenseStatus();
-				return;
-			}
-			setLicenseStatus(String(active).trim() === '1'
-				? (key.startsWith(MSG_MANAGER_LICENSE_PREFIX) ? MSG_MANAGER_LICENSE_STATUS.valid : MSG_MANAGER_LICENSE_STATUS.gumroadValid)
-				: (key ? MSG_MANAGER_LICENSE_STATUS.invalid : MSG_MANAGER_LICENSE_STATUS.notFound));
-			return;
-		}
-
-		const storedLicenseKey = await getStorageData(MSG_MANAGER_LICENSE_STORAGE_KEY);
-		const validationResult = await validateLicenseKey(storedLicenseKey);
-		if (isLicenseValidationConnectionError(validationResult)) {
-			setLicenseStatus(validationResult.status, validationResult.error);
-			await setStorageData('.skia/license-check.txt', String(now));
-			return;
-		}
-
-		await Promise.all([
-			setStorageData('.skia/active.txt', validationResult.valid ? '1' : '0'),
-			setStorageData('.skia/license-check.txt', String(now))
-		]);
-		setLicenseStatus(validationResult.status, validationResult.error);
-		document.dispatchEvent(new CustomEvent('license-status-changed', { detail: { licensed: validationResult.valid } }));
-	} catch (error) {
-		console.warn(`[License] Failed to refresh active license: ${error?.stack || error?.message || String(error)}`);
-		setLicenseStatus(MSG_MANAGER_LICENSE_STATUS.connectionError, error?.message || String(error));
-	}
-}
-
-function setupLicenseKeyPersistence() {
-	const licenseInput = document.getElementById('license-key-input');
-	for (const action of ['copy', 'cut', 'dragstart']) {
-		licenseInput?.addEventListener(action, event => event.preventDefault());
-	}
-	let saveTimeoutId = 0;
-	let lastSavedLicenseValue = null;
-
-	function queueLicenseSave(immediate = false) {
-		if (!licenseInput) {
-			return;
-		}
-
-		const normalizedKey = normalizeLicenseKeyValue(licenseInput.value);
-		licenseInput.value = normalizedKey;
-		if (saveTimeoutId) {
-			window.clearTimeout(saveTimeoutId);
-			saveTimeoutId = 0;
-		}
-		if (normalizedKey === lastSavedLicenseValue) {
-			return;
-		}
-
-		const runSave = () => {
-			saveLicenseKeyFromInput()
-				.then(() => {
-					lastSavedLicenseValue = normalizeLicenseKeyValue(licenseInput.value);
-				})
-				.catch((error) => {
-					console.warn(`[License] Auto-save handler failed: ${error?.stack || error?.message || String(error)}`);
-				});
-		};
-
-		if (immediate) {
-			runSave();
-			return;
-		}
-
-		saveTimeoutId = window.setTimeout(runSave, 500);
-	}
-
-	if (licenseInput) {
-		licenseInput.addEventListener('input', () => {
-			const normalizedKey = normalizeLicenseKeyValue(licenseInput.value);
-			licenseInput.value = normalizedKey;
-			if (normalizedKey === lastSavedLicenseValue && normalizedKey.startsWith(MSG_MANAGER_LICENSE_PREFIX) && normalizedKey.includes('.')) {
-				refreshStoredLicenseStatus();
-			} else {
-				setLicenseStatus(MSG_MANAGER_LICENSE_STATUS.notFound);
-			}
-			queueLicenseSave(false);
-		});
-		licenseInput.addEventListener('blur', () => {
-			queueLicenseSave(true);
-		});
-	}
-
-	const settingsButton = document.getElementById('settings-button');
-	if (settingsButton) {
-		settingsButton.addEventListener('click', () => {
-			Promise.all([
-				loadLicenseKeyIntoInput(),
-				refreshStoredLicenseStatus()
-			]).then(() => {
-				if (licenseInput) {
-					lastSavedLicenseValue = normalizeLicenseKeyValue(licenseInput.value);
-				}
-			}).catch((error) => {
-				console.warn(`[License] Settings button handler failed: ${error?.stack || error?.message || String(error)}`);
-			});
-		});
-	}
-}
-
 function demoIsActive(start) {
 	const age = Date.now() - start;
 	return Number.isSafeInteger(start) && age >= 0 && age < CHANNEL_CHECK_INTERVAL;
-}
-
-async function demoStartTime() {
-	const path = '.skia/demo-start.txt';
-	return navigator.locks.request(path, async () => {
-		const saved = await getStorageData(path);
-		const start = Number(saved ?? Date.now());
-		if (!demoIsActive(start)) throw new Error(DEMO_EXPIRED_MESSAGE + ' Enter a valid license key to continue.');
-		if (saved == null) await setStorageData(path, String(start));
-		return start;
-	});
-}
-
-function demoExpired(record) {
-	return record?.licenseKey === DEMO_LICENSE_KEY && !demoIsActive(record.demoStartedAt);
 }
 
 function forgetChannel(today) {
@@ -513,103 +277,137 @@ function forgetChannel(today) {
 	channelRecords.delete(today);
 }
 
-function scheduleChannelCheck(today) {
-	const record = channelRecords.get(today);
-	if (!record) return;
+async function verifyChannelKey(value) {
+	const key = normalizeLicenseKeyValue(value);
+	if (!key || key === DEMO_LICENSE_KEY) throw new Error('A valid license is required.');
+	const result = await validateLicenseKey(key);
+	if (!result.valid) throw new Error(result.error || result.status);
+	return result.key;
+}
+
+function licenseEvents(history) {
+	return history.filter(entry => entry.role === 'license');
+}
+
+function latestLicense(history) {
+	return history.findLast(entry => entry.role === 'license');
+}
+
+function makeLicenseEvent(creationId, peerId, licenseKey, time) {
+	return { role: 'license', action: 'activated', id: crypto.randomUUID(), creationId,
+		peerId, licenseKey, sentAt: new Date(time).toISOString(), content: '' };
+}
+
+function licenseBlocked(record) {
+	return !record?.license || !!record.error || (record.license.licenseKey === DEMO_LICENSE_KEY &&
+		!demoIsActive(Date.parse(record.license.sentAt)));
+}
+
+function updateChannelStatus(record, error = '') {
+	const { today, license } = record;
+	if (channelRecords.get(today) !== record) return;
 	clearTimeout(record.timer);
-	if (record.licenseKey !== DEMO_LICENSE_KEY) return;
-	if (demoExpired(record)) {
-		if (!record.paused) {
-			record.paused = true;
-			document.dispatchEvent(new CustomEvent('channel-paused', { detail: today }));
-		}
-		if (activeChatSessionId === today) document.dispatchEvent(new CustomEvent('demo-expired', { detail: today }));
-		return;
+	const demo = license?.licenseKey === DEMO_LICENSE_KEY;
+	record.error = error || (!license ? 'A channel license is required.' :
+		demo && !demoIsActive(Date.parse(license.sentAt)) ? DEMO_EXPIRED_MESSAGE : '');
+	if (record.error) {
+		document.dispatchEvent(new CustomEvent('channel-paused', { detail: today }));
+		if (activeChatSessionId === today) document.dispatchEvent(new CustomEvent('license-required', { detail: today }));
+	} else {
+		const due = (demo ? Date.parse(license.sentAt) : record.verifiedAt) + CHANNEL_CHECK_INTERVAL;
+		record.timer = setTimeout(() => ensureChannelLicense(today).catch(trigger_error), Math.max(1, due - Date.now()));
 	}
-	record.timer = setTimeout(() => scheduleChannelCheck(today),
-		Math.max(1, record.demoStartedAt + CHANNEL_CHECK_INTERVAL - Date.now()));
+	document.dispatchEvent(new CustomEvent('channel-license-changed', { detail: today }));
 }
 
 async function ensureChannelLicense(today) {
 	const record = channelRecords.get(today);
 	if (!record) throw new Error('Unknown channel.');
-	if (record.licenseKey === DEMO_LICENSE_KEY) {
-		if (!demoExpired(record)) return;
-		scheduleChannelCheck(today);
-		throw new Error(DEMO_EXPIRED_MESSAGE);
+	const event = record.license;
+	if (!event || event.licenseKey === DEMO_LICENSE_KEY) {
+		if (!licenseBlocked(record)) return;
+		updateChannelStatus(record);
+		throw new Error(record.error);
 	}
 	const age = Date.now() - record.verifiedAt;
-	if (age >= 0 && age < CHANNEL_CHECK_INTERVAL) return;
+	if (!record.error && age >= 0 && age < CHANNEL_CHECK_INTERVAL) return;
 	if (!record.checking) {
-		record.checking = verifyChannelKey(record.licenseKey).then(async () => {
-			if (record !== channelRecords.get(today)) throw new Error('Channel changed.');
-			await rememberChannel({ ...record, verifiedAt: Date.now(), checking: undefined });
+		record.checking = verifyChannelKey(event.licenseKey).then(() => {
+			if (record.license !== event) return;
+			const resume = !!record.error;
+			record.verifiedAt = Date.now();
+			updateChannelStatus(record);
+			if (resume) document.dispatchEvent(new CustomEvent('channel-upgraded', { detail: today }));
+		}, error => {
+			if (record.license !== event) return;
+			updateChannelStatus(record, error.message);
+			throw error;
 		}).finally(() => { delete record.checking; });
 	}
 	await record.checking;
+	if (licenseBlocked(record)) throw new Error(record.error);
 }
 
-async function verifyChannelKey(value) {
-	const key = normalizeLicenseKeyValue(value);
-	if (!key || key === DEMO_LICENSE_KEY || /^\d{14}$/.test(key)) throw new Error('Enter a valid license key.');
-	const result = await validateLicenseKey(key, false);
-	if (!result.valid) throw new Error(result.error || result.status);
-	return result.key;
-}
-
-async function acceptChannelUpgrade(today, value) {
+async function activateChannelLicense(today, value) {
 	const record = channelRecords.get(today);
-	if (record?.licenseKey !== DEMO_LICENSE_KEY) return;
-	const licenseKey = await verifyChannelKey(value);
-	await navigator.locks.request('channel-upgrade-' + today, async () => {
-		const current = channelRecords.get(today);
-		if (current !== record) {
-			if (current?.licenseKey === licenseKey) return;
-			throw new Error('Channel changed.');
-		}
-		await rememberChannel({ ...record, licenseKey, verifiedAt: Date.now(), paused: false });
-		document.dispatchEvent(new CustomEvent('channel-upgraded', { detail: today }));
+	const peerId = await localPeerId;
+	if (!record || activeChatSessionId !== today) throw new Error('Channel changed.');
+	const key = await verifyChannelKey(value);
+	const { added } = await syncConversation(today, [], history => {
+		if (!history.length || record !== channelRecords.get(today) || activeChatSessionId !== today) throw new Error('Channel changed.');
+		const last = latestLicense(history);
+		return [makeLicenseEvent(record.creationId, peerId, key, Math.max(Date.now(), last ? Date.parse(last.sentAt) + 1 : 0))];
 	});
-}
-
-async function upgradeDemo(today, value) {
-	const record = channelRecords.get(today);
-	if (!demoExpired(record) || record.creatorId !== await localPeerId) throw new Error('Only the channel creator can upgrade the demo.');
-	await acceptChannelUpgrade(today, value);
+	document.dispatchEvent(new CustomEvent('send-group-message', { detail: { type: 'history-merge', today, messages: added } }));
 }
 
 async function verifyInvitationLicense(offer) {
-	const { today, creationId, creatorId, createdAt, demoStartedAt } = offer;
-	if (typeof creationId !== 'string' || !creationId || typeof creatorId !== 'string' ||
-		!creatorId || !Number.isSafeInteger(createdAt)) throw new Error('Invalid channel details.');
+	const { today, creationId, creatorId, createdAt, events } = offer;
+	if (!creationId || !creatorId || !Number.isSafeInteger(createdAt) || !Array.isArray(events) ||
+		!events.length || events.some(entry => entry.role !== 'license' || entry.creationId !== creationId)) {
+		throw new Error('Invalid channel details.');
+	}
 	const existing = channelRecords.get(today);
-	if (existing && (existing.creationId !== creationId || existing.creatorId !== creatorId)) {
-		throw new Error('This ID belongs to another channel on this device.');
-	}
-	const demo = offer.licenseKey === DEMO_LICENSE_KEY;
-	if (demo && (!demoIsActive(demoStartedAt) || (existing && existing.demoStartedAt !== demoStartedAt))) {
-		throw new Error(DEMO_EXPIRED_MESSAGE);
-	}
-	if (existing && existing.licenseKey !== DEMO_LICENSE_KEY && existing.licenseKey !== offer.licenseKey) {
-		throw new Error('The channel license does not match.');
-	}
-	const licenseKey = demo ? DEMO_LICENSE_KEY : await verifyChannelKey(offer.licenseKey);
-	return { today, creationId, creatorId, createdAt, licenseKey, verifiedAt: Date.now(), demoStartedAt: demo ? demoStartedAt : null };
+	if (existing && existing.creationId !== creationId) throw new Error('This ID belongs to another channel on this device.');
+	const license = latestLicense(events);
+	const record = { today, creationId, creatorId, createdAt, license, verifiedAt: Date.now() };
+	if (licenseBlocked(record)) throw new Error(DEMO_EXPIRED_MESSAGE);
+	if (license.licenseKey !== DEMO_LICENSE_KEY) await verifyChannelKey(license.licenseKey);
+	return record;
 }
 
 document.addEventListener('visibilitychange', () => {
-	if (!document.hidden) {
-		for (const today of channelRecords.keys()) scheduleChannelCheck(today);
-	}
+	if (!document.hidden && activeChatSessionId) ensureChannelLicense(activeChatSessionId).catch(trigger_error);
 });
 
 document.addEventListener('DOMContentLoaded', () => {
-	refreshActiveLicenseIfNeeded().catch((error) => {
-		console.warn(`[License] Refresh handler failed: ${error?.stack || error?.message || String(error)}`);
+	const input = document.getElementById('license-key-input');
+	const button = document.getElementById('activate-channel-license');
+	function refresh() {
+		const record = channelRecords.get(activeChatSessionId);
+		const key = record?.license?.licenseKey;
+		input.value = key && key !== DEMO_LICENSE_KEY ? key : '';
+		input.disabled = button.disabled = !record;
+		const status = document.getElementById('license-key-status');
+		status.textContent = record?.error === DEMO_EXPIRED_MESSAGE ? 'Demo expired' :
+			record?.error || (!key ? 'No active license.' : key === DEMO_LICENSE_KEY ? 'Demo active' : 'Valid license');
+	}
+	document.addEventListener('active-group-changed', refresh);
+	document.addEventListener('channel-license-changed', ({ detail }) => {
+		if (detail === activeChatSessionId) refresh();
 	});
-	loadLicenseKeyIntoInput().catch((error) => {
-		console.warn(`[License] Initial license input load failed: ${error?.stack || error?.message || String(error)}`);
+	button.addEventListener('click', async () => {
+		const today = activeChatSessionId;
+		button.disabled = input.readOnly = true;
+		try {
+			await activateChannelLicense(today, input.value);
+			trigger_correct('Channel license activated.');
+		} catch (error) {
+			trigger_error(error);
+		} finally {
+			input.readOnly = false;
+			button.disabled = !activeChatSessionId;
+		}
 	});
-	setupLicenseKeyPersistence();
-	setInterval(refreshActiveLicenseIfNeeded, CHANNEL_CHECK_INTERVAL);
-}, { once: true });
+	refresh();
+});

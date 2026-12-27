@@ -33,12 +33,11 @@ function channelFileId(today) {
 }
 
 async function rememberChannel(record) {
-	const { today, creationId, creatorId, createdAt, licenseKey, verifiedAt, demoStartedAt } = record;
-	await setStorageData(`.skia/channels/${channelFileId(today)}.json`,
-		{ today, creationId, creatorId, createdAt, licenseKey, verifiedAt, demoStartedAt });
+	const { today, creationId, creatorId, createdAt } = record;
+	await setStorageData(`.skia/channels/${channelFileId(today)}.json`, { today, creationId, creatorId, createdAt });
 	clearTimeout(channelRecords.get(today)?.timer);
 	channelRecords.set(today, record);
-	scheduleChannelCheck(today);
+	updateChannelStatus(record);
 }
 
 function setActiveChannelTitle(key) {
@@ -57,10 +56,10 @@ function selectChatSession(sessionId) {
 async function activateChatSession(sessionId) {
 	const record = channelRecords.get(sessionId);
 	if (!record) throw new Error('Unknown channel.');
-	if (!demoExpired(record)) await ensureChannelLicense(sessionId);
 	selectChatSession(sessionId);
 	await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
-	scheduleChannelCheck(sessionId);
+	if (licenseBlocked(record)) updateChannelStatus(record, record.error);
+	else await ensureChannelLicense(sessionId).catch(trigger_error);
 }
 
 async function createFirstChannel(name, licenseKey) {
@@ -72,15 +71,14 @@ async function createFirstChannel(name, licenseKey) {
 
 		const key = licenseKey.trim() ? await verifyChannelKey(licenseKey) : DEMO_LICENSE_KEY;
 		const sessionId = await createUniqueChatSessionId();
-		const demoStartedAt = key === DEMO_LICENSE_KEY ? await demoStartTime() : null;
 		try {
 			await savePersonalProfile(sessionId, name);
 			const creation = await makeMembershipEvent('created', sessionId);
-			await rememberChannel({
-				today: sessionId, creationId: creation.id, creatorId: creation.peerId,
-				createdAt: Date.parse(creation.sentAt), licenseKey: key, verifiedAt: Date.now(), demoStartedAt
-			});
-			await setStorageData(getChatSessionJsonStorageKey(sessionId), markChatDays([creation]));
+			const createdAt = Date.parse(creation.sentAt);
+			const license = makeLicenseEvent(creation.id, creation.peerId, key, createdAt);
+			await rememberChannel({ today: sessionId, creationId: creation.id, creatorId: creation.peerId,
+				createdAt, license, verifiedAt: Date.now() });
+			await setStorageData(getChatSessionJsonStorageKey(sessionId), markChatDays([creation, license]));
 		} catch (error) {
 			await removeStorageData(`.skia/channels/${channelFileId(sessionId)}.json`).catch(trigger_error);
 			await removeStorageData(`.skia/profile-${channelFileId(sessionId)}.json`).catch(trigger_error);
@@ -161,12 +159,15 @@ async function getStoredChatSessionIds() {
 		try {
 			const record = await getStorageData('.skia/channels/' + filename);
 			if (!isValidChatSessionId(record?.today) || filename !== record.today + '.json' ||
-				!record.creationId || !record.creatorId || !record.licenseKey ||
-				!Number.isFinite(record.createdAt) || !Number.isFinite(record.verifiedAt)) continue;
-			if (!await chatSessionExists(record.today)) continue;
+				!record.creationId || !record.creatorId || !Number.isFinite(record.createdAt)) continue;
+			const stored = await getStorageData(getChatSessionJsonStorageKey(record.today));
+			if (stored == null) continue;
 			if (!channelRecords.has(record.today)) {
-				channelRecords.set(record.today, record);
-				scheduleChannelCheck(record.today);
+				const { today, creationId, creatorId, createdAt } = record;
+				const license = latestLicense(typeof stored === 'string' ? JSON.parse(stored) : stored);
+				const current = { today, creationId, creatorId, createdAt, license, verifiedAt: 0 };
+				channelRecords.set(today, current);
+				if (!license || license.licenseKey === DEMO_LICENSE_KEY) updateChannelStatus(current);
 			}
 			sessions.push(record);
 		} catch (error) {

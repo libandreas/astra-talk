@@ -66,7 +66,7 @@ async function reloadChatFromStorage(receivedMessageId = null, sentHere = false)
 	if (sentHere) scrollAfterSendChannel = sessionId;
 	const stored = sessionId ? await getStorageData(getChatSessionJsonStorageKey(sessionId)) : [];
 	const history = await identifyHistoryMessages(typeof stored === 'string' ? JSON.parse(stored) : stored ?? []);
-	const messages = markChatDays(history.filter(message => !message.deleted && message.role !== 'profile' && message.role !== 'position'));
+	const messages = markChatDays(history.filter(message => message.role !== 'license' && !message.deleted && message.role !== 'profile' && message.role !== 'position'));
 	const self = await localPeerId;
 	if (receivedMessageId && sessionId === activeChatSessionId) {
 		const received = messages.find(entry => entry.id === receivedMessageId && entry.role === 'user');

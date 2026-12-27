@@ -600,8 +600,8 @@ document.addEventListener('DOMContentLoaded', async function () {
 	const dialog = document.getElementById('channel-name-prompt');
 	const nameInput = document.getElementById('channel-display-name');
 	const licenseInput = document.getElementById('channel-license-key');
-	const purchase = document.getElementById('channel-purchase');
-	purchase.href = APP_MARKETPLACE_PURCHASE_URL;
+	const enterLicense = dialog.querySelector('[data-usage-submit-license]');
+	const settings = document.getElementById('settingsdiv');
 	const closePrompt = dialog.querySelector('.close-button');
 	const submitName = dialog.querySelector('[type="submit"]');
 	const errorText = dialog.querySelector('[role="alert"]');
@@ -613,44 +613,86 @@ document.addEventListener('DOMContentLoaded', async function () {
 	let caret;
 
 	let expiredChannel = '';
-	function openPrompt(creating, expired = false, creator = false) {
-		expiredChannel = expired ? activeChatSessionId : '';
-		const showLicense = creating || creator;
-		document.getElementById('name-prompt-title').textContent = expired ? 'Demo expired' :
+	let previewing = false;
+	function openPrompt(creating, expired = false, preview = false) {
+		previewing = preview;
+		expiredChannel = expired && !preview ? activeChatSessionId : '';
+		const demoEnded = preview || (expired && channelRecords.get(expiredChannel).error === DEMO_EXPIRED_MESSAGE);
+		dialog.querySelector('.ufo-error-icon').textContent = expired ? '🔑' : '👤';
+		document.getElementById('name-prompt-title').textContent = expired ?
+			(demoEnded ? 'Demo expired' : 'License required') :
 			creating ? 'Create a channel' : 'Enter a name';
-		document.getElementById('name-prompt-description').textContent = expired
-			? DEMO_EXPIRED_MESSAGE + (creator ? ' Enter a valid license key to continue.' : ' Waiting for the channel creator to activate a license.')
+		const description = document.getElementById('name-prompt-description');
+		description.textContent = expired
+			? (demoEnded ? 'The 24-hour demo has ended. ' : '') + 'A valid license is required to continue using this channel.'
 			: creating ? 'Enter a name and a valid license key to start a channel. Leave the license key empty to try the 24-hour demo.'
 				: 'Choose how other members see you in this channel.';
 		nameInput.disabled = nameInput.hidden = nameInput.labels[0].hidden = expired;
-		licenseInput.disabled = licenseInput.hidden = licenseInput.labels[0].hidden = !showLicense;
-		purchase.hidden = !showLicense;
-		if (expired) submitName.after(purchase);
-		else submitName.before(purchase);
+		licenseInput.disabled = licenseInput.hidden = licenseInput.labels[0].hidden = !creating;
+		document.getElementById('channel-license-note').hidden = !expired;
+		enterLicense.hidden = !expired;
+		submitName.hidden = expired;
 		closePrompt.hidden = creating || expired;
-		submitName.textContent = expired ? (creator ? '🛸 Continue' : 'Leave Channel') : creating ? '🛸 Start' : 'Save name';
+		submitName.textContent = creating ? '🛸 Start' : 'Save name';
 		submitName.disabled = false;
 		errorText.hidden = true;
-		nameInput.form.reset();
+		if (!preview) nameInput.form.reset();
 		if (!dialog.open) dialog.showModal();
-		if (creator) licenseInput.focus();
+		if (expired) enterLicense.focus();
 	}
 
-	async function showExpiredDemo(today) {
-		const self = await localPeerId;
+	async function showLicensePrompt(today) {
 		const record = channelRecords.get(today);
-		if (activeChatSessionId !== today || !demoExpired(record) || (dialog.open && expiredChannel === today)) return;
-		openPrompt(false, true, record.creatorId === self);
-		trigger_error(DEMO_EXPIRED_MESSAGE);
+		if (!record || activeChatSessionId !== today || !licenseBlocked(record) ||
+			(expiredChannel === today && (dialog.open || isPanelOpen(settings)))) return;
+		openPrompt(false, true);
+		trigger_error(record.error);
 		const notice = document.body.firstElementChild;
 		if (notice?.matches('.erh-notification.erh-error')) dialog.append(notice);
 	}
 
-	document.addEventListener('demo-expired', ({ detail }) => showExpiredDemo(detail).catch(trigger_error));
+	document.addEventListener('preview-demo-expired', () => {
+		if (expiredChannel || openingInvitation || isPanelOpen(settings)) return;
+		const previous = dialog.open ? { name: nameInput.value, key: licenseInput.value, creating: !licenseInput.disabled } : null;
+		const today = activeChatSessionId;
+		openPrompt(false, true, true);
+		function restorePreview() {
+			if (!previewing || today !== activeChatSessionId) return;
+			previewing = false;
+			if (previous) {
+				openPrompt(previous.creating);
+				nameInput.value = previous.name;
+				licenseInput.value = previous.key;
+			}
+		}
+		dialog.addEventListener('close', () => {
+			if (!isPanelOpen(settings)) return restorePreview();
+			const observer = new MutationObserver(() => {
+				if (isPanelOpen(settings)) return;
+				observer.disconnect();
+				restorePreview();
+			});
+			observer.observe(settings, { attributes: true, attributeFilter: ['class'] });
+		}, { once: true });
+	}, { once: true });
+
+	enterLicense.addEventListener('click', () => {
+		dialog.close();
+		openSettingsPanelUI();
+		document.getElementById('license-settings').scrollIntoView({ block: 'center' });
+		document.getElementById('license-key-input').focus({ preventScroll: true });
+	});
+
+	new MutationObserver(() => {
+		if (expiredChannel && !isPanelOpen(settings)) showLicensePrompt(expiredChannel).catch(trigger_error);
+	}).observe(settings, { attributes: true, attributeFilter: ['class'] });
+
+	document.addEventListener('license-required', ({ detail }) => showLicensePrompt(detail).catch(trigger_error));
 	document.addEventListener('channel-upgraded', ({ detail }) => {
 		if (expiredChannel !== detail) return;
 		expiredChannel = '';
-		dialog.close();
+		if (dialog.open) dialog.close();
+		else closeSettingsPanelUI();
 		showNamePrompt();
 	});
 
@@ -659,7 +701,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 	});
 
 	function showNamePrompt() {
-		if (!current?.profile || current.today !== activeChatSessionId || current.profile.displayName?.trim() ||
+		if (expiredChannel || !current?.profile || current.today !== activeChatSessionId || current.profile.displayName?.trim() ||
 			current.saving || dialog.open) return;
 		pending = document.hidden || !!speechBar.dataset.recording;
 		if (pending) return;
@@ -673,7 +715,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 		if (activeChatSessionId) dialog.close();
 	});
 	dialog.addEventListener('cancel', event => {
-		if (!activeChatSessionId || expiredChannel) event.preventDefault();
+		if (!previewing && (!activeChatSessionId || expiredChannel)) event.preventDefault();
 	});
 	dialog.addEventListener('keydown', event => {
 		if (event.key === 'Escape') event.stopPropagation();
@@ -736,7 +778,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 			channel.profile = profile;
 			username.value = profile.displayName ?? '';
 			save.disabled = submitName.disabled = false;
-			if (demoExpired(channelRecords.get(today))) await showExpiredDemo(today);
+			if (licenseBlocked(channelRecords.get(today))) await showLicensePrompt(today);
 			else showNamePrompt();
 		} catch (error) {
 			trigger_error(error);
@@ -747,32 +789,26 @@ document.addEventListener('DOMContentLoaded', async function () {
 	async function saveProfile(event) {
 		event.preventDefault();
 		const fromPrompt = event.currentTarget === nameInput.form;
-		if (fromPrompt && (expiredChannel || !licenseInput.disabled)) {
+		if (fromPrompt && (expiredChannel || previewing)) return;
+		if (fromPrompt && !licenseInput.disabled) {
 			if (submitName.disabled) return;
-			const upgrading = expiredChannel;
 			const label = submitName.textContent;
 			submitName.disabled = true;
 			nameInput.readOnly = licenseInput.readOnly = true;
 			errorText.hidden = true;
 			try {
-				if (upgrading && licenseInput.disabled) {
-					await deleteChatSession(upgrading);
-					return;
-				}
-				if (upgrading && !licenseInput.value.trim()) throw new Error('Enter a license key to continue.');
 				submitName.textContent = licenseInput.value.trim() ? 'Checking license…' : 'Starting demo…';
-				if (upgrading) await upgradeDemo(upgrading, licenseInput.value);
-				else await createFirstChannel(nameInput.value, licenseInput.value);
+				await createFirstChannel(nameInput.value, licenseInput.value);
 				if (activeChatSessionId) await reloadChatFromStorage();
 			} catch (error) {
-				if (!dialog.open || expiredChannel !== upgrading) trigger_error(error);
+				if (!dialog.open || expiredChannel) trigger_error(error);
 				else {
 					errorText.textContent = formatOriginalError(error);
 					errorText.hidden = false;
 				}
 			} finally {
 				nameInput.readOnly = licenseInput.readOnly = false;
-				if (expiredChannel === upgrading && (upgrading || !licenseInput.disabled)) submitName.textContent = label;
+				if (!licenseInput.disabled) submitName.textContent = label;
 				submitName.disabled = false;
 			}
 			return;

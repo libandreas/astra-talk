@@ -582,7 +582,8 @@ async function removeRenderedChatRows(rows) {
 	await navigator.locks.request(key, async () => {
 		const stored = await getStorageData(key);
 		const history = await identifyHistoryMessages(typeof stored === 'string' ? JSON.parse(stored) : stored || []);
-		await setStorageData(key, markChatDays(history.filter(entry => !ids.has(entry.id))));
+		await setStorageData(key, markChatDays(history.filter(entry =>
+			entry.role === 'license' || (entry.role === 'membership' && entry.action === 'created') || !ids.has(entry.id))));
 	});
 }
 

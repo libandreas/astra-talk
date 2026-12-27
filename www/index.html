@@ -88,12 +88,15 @@
 			</div>
 			<label for="channel-display-name">Name</label>
 			<input id="channel-display-name" class="login-input" autocomplete="nickname" placeholder="e.g. Andreas / Office" required pattern=".*\S.*" autofocus>
-			<label for="channel-license-key" hidden>License key</label>
-			<input id="channel-license-key" class="login-input" autocomplete="off" spellcheck="false" placeholder="Enter a license key" hidden disabled>
+			<label for="channel-license-key" hidden>License</label>
+			<input id="channel-license-key" class="login-input" autocomplete="off" spellcheck="false" hidden disabled>
 			<p class="ufo-login-header" role="alert" hidden></p>
 			<div class="ufo-login-main-buttons">
-				<a id="channel-purchase" class="login-btn primary" target="_blank" rel="noopener noreferrer" hidden><span aria-hidden="true">💎</span> Purchase</a>
+				<button type="button" data-usage-submit-license class="login-btn white" hidden><span aria-hidden="true">🔑</span> Enter a License</button>
 				<button type="submit" class="login-btn white">Save name</button>
+			</div>
+			<div id="channel-license-note" class="ufo-login-header" hidden>
+				<p>To obtain a license, contact the supplier or visit the product's official website.</p>
 			</div>
 			<button type="button" class="ufo-login-close close-button" aria-label="Close">❌</button>
 		</form>
@@ -186,8 +189,11 @@
 				<section class="settings-section" id="license-settings">
 					<h4><label for="license-key-input">License</label></h4>
 					<div class="form-group">
-						<input type="text" id="license-key-input" class="settings-input" autocomplete="off" spellcheck="false" placeholder="Enter a license key">
-						<p>Status: <span id="license-key-status" role="status">No license key entered.</span></p>
+						<input type="text" id="license-key-input" class="settings-input" autocomplete="off" spellcheck="false">
+						<p>Status: <span id="license-key-status" role="status">No active license.</span></p>
+					</div>
+					<div class="button-row">
+						<button type="button" class="btn primary-btn" id="activate-channel-license">✅ Activate</button>
 					</div>
 				</section>
 

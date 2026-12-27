@@ -133,10 +133,19 @@ async function syncConversation(today, received, prepareLocalChange) {
 		}
 		const entries = new Map();
 		const added = [];
+		const creation = local.find(item => item.role === 'membership' && item.action === 'created') ||
+			received.find(item => item.role === 'membership' && item.action === 'created');
 		for (const history of [local, received]) {
 			let precedingTime = 0;
 			for (let message of await identifyHistoryMessages(history)) {
 				if (message?.role === 'channel' || (history === received && message?.role === 'profile')) continue;
+				if (message?.role === 'license') {
+					if (!creation || message.creationId !== creation.id || message.action !== 'activated' ||
+						!message.id || message.deleted || !message.peerId || typeof message.licenseKey !== 'string' ||
+						!message.licenseKey || !Number.isFinite(Date.parse(message.sentAt))) throw new Error('Invalid license event.');
+					if (message.licenseKey === DEMO_LICENSE_KEY &&
+						(message.sentAt !== creation.sentAt || message.peerId !== creation.peerId)) throw new Error('Invalid demo event.');
+				}
 				if (!message || typeof message.role !== 'string' ||
 					!(typeof message.content === 'string' || Array.isArray(message.content))) {
 					throw new Error('Invalid message in conversation history.');
@@ -197,7 +206,23 @@ async function syncConversation(today, received, prepareLocalChange) {
 			return a.message.id < b.message.id ? -1 : Number(a.message.id !== b.message.id);
 		}).map(entry => entry.message));
 		if (stored == null || JSON.stringify(messages) !== JSON.stringify(local)) {
+			const record = channelRecords.get(today);
+			const license = latestLicense(messages);
+			const changed = record && license && record.license?.id !== license.id;
+			let error = '';
+			if (changed && !prepareLocalChange && license.licenseKey !== DEMO_LICENSE_KEY) {
+				try { await verifyChannelKey(license.licenseKey); }
+				catch (failure) {
+					error = failure.message;
+				}
+			}
 			await setStorageData(key, messages);
+			if (changed) {
+				record.license = license;
+				record.verifiedAt = Date.now();
+				updateChannelStatus(record, error);
+				if (!record.error) document.dispatchEvent(new CustomEvent('channel-upgraded', { detail: today }));
+			}
 			if (added.some(entry => entry.role === 'position' || entry.position || entry.role === 'location-sharing')) {
 				document.dispatchEvent(new CustomEvent('channel-locations-updated', { detail: today }));
 			}

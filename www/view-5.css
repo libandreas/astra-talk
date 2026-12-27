@@ -2917,6 +2917,10 @@ img[data-status] {
 }
 #channel-name-prompt .ufo-login-popup {
 	text-align: center;
+	overflow-wrap: anywhere;
+}
+#channel-license-note {
+	margin-top: 20px;
 }
 #channel-name-prompt .ufo-login-main-buttons {
 	display: flex;
