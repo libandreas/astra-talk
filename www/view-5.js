@@ -620,11 +620,11 @@ document.addEventListener('DOMContentLoaded', async function () {
 		const demoEnded = preview || (expired && channelRecords.get(expiredChannel).error === DEMO_EXPIRED_MESSAGE);
 		dialog.querySelector('.ufo-error-icon').textContent = expired ? '🔑' : '👤';
 		document.getElementById('name-prompt-title').textContent = expired ?
-			(demoEnded ? 'Demo expired' : 'License required') :
+			(demoEnded ? 'The free trial period has ended.' : 'License required') :
 			creating ? 'Create a channel' : 'Enter a name';
 		const description = document.getElementById('name-prompt-description');
 		description.textContent = expired
-			? (demoEnded ? 'The 24-hour demo has ended. ' : '') + 'A valid license is required to continue using this channel.'
+			? 'Purchase a license or enter your existing license key to continue using this channel in Astra Talk.'
 			: creating ? 'Enter a name and a valid license key to start a channel. Leave the license key empty to try the 24-hour demo.'
 				: 'Choose how other members see you in this channel.';
 		nameInput.disabled = nameInput.hidden = nameInput.labels[0].hidden = expired;
@@ -646,6 +646,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 		if (!record || activeChatSessionId !== today || !licenseBlocked(record) ||
 			(expiredChannel === today && (dialog.open || isPanelOpen(settings)))) return;
 		openPrompt(false, true);
+		if (record.error === CHANNEL_LICENSE_REQUIRED_MESSAGE || record.error === DEMO_EXPIRED_MESSAGE) return;
 		trigger_error(record.error);
 		const notice = document.body.firstElementChild;
 		if (notice?.matches('.erh-notification.erh-error')) dialog.append(notice);

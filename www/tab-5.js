@@ -2,6 +2,7 @@ const APP_SIGNED_LICENSE_PRODUCT = 'astra';
 const APP_GUMROAD_PRODUCT_IDS = ['w8HQJOjf9HmufgHwFSsp5g=='];
 const DEMO_LICENSE_KEY = 'DEMO-24-HOURS';
 const DEMO_EXPIRED_MESSAGE = 'The 24-hour demo has ended.';
+const CHANNEL_LICENSE_REQUIRED_MESSAGE = 'A channel license is required.';
 
 const CHANNEL_CHECK_INTERVAL = 24 * 60 * 60 * 1000;
 
@@ -308,16 +309,24 @@ function updateChannelStatus(record, error = '') {
 	if (channelRecords.get(today) !== record) return;
 	clearTimeout(record.timer);
 	const demo = license?.licenseKey === DEMO_LICENSE_KEY;
-	record.error = error || (!license ? 'A channel license is required.' :
+	record.error = error || (!license ? CHANNEL_LICENSE_REQUIRED_MESSAGE :
 		demo && !demoIsActive(Date.parse(license.sentAt)) ? DEMO_EXPIRED_MESSAGE : '');
 	if (record.error) {
 		document.dispatchEvent(new CustomEvent('channel-paused', { detail: today }));
 		if (activeChatSessionId === today) document.dispatchEvent(new CustomEvent('license-required', { detail: today }));
 	} else {
 		const due = (demo ? Date.parse(license.sentAt) : record.verifiedAt) + CHANNEL_CHECK_INTERVAL;
-		record.timer = setTimeout(() => ensureChannelLicense(today).catch(trigger_error), Math.max(1, due - Date.now()));
+		record.timer = setTimeout(() => refreshChannelLicense(today), Math.max(1, due - Date.now()));
 	}
 	document.dispatchEvent(new CustomEvent('channel-license-changed', { detail: today }));
+}
+
+async function refreshChannelLicense(today) {
+	try {
+		await ensureChannelLicense(today);
+	} catch (error) {
+		if (error.message !== DEMO_EXPIRED_MESSAGE && error.message !== CHANNEL_LICENSE_REQUIRED_MESSAGE) trigger_error(error);
+	}
 }
 
 async function ensureChannelLicense(today) {
@@ -377,7 +386,7 @@ async function verifyInvitationLicense(offer) {
 }
 
 document.addEventListener('visibilitychange', () => {
-	if (!document.hidden && activeChatSessionId) ensureChannelLicense(activeChatSessionId).catch(trigger_error);
+	if (!document.hidden && activeChatSessionId) refreshChannelLicense(activeChatSessionId);
 });
 
 document.addEventListener('DOMContentLoaded', () => {
