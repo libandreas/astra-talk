@@ -118,7 +118,12 @@ async function updateConnectQr() {
 		return;
 	}
 	const channel = inviteSessionId;
-	await ensureChannelLicense(channel);
+	try {
+		await ensureChannelLicense(channel);
+	} catch (error) {
+		if (error.message === CHANNEL_LICENSE_REQUIRED_MESSAGE || error.message === DEMO_EXPIRED_MESSAGE) return;
+		throw error;
+	}
 	if (channel !== inviteSessionId) return;
 	const peerId = await localPeerId;
 	const active = await channelInvitations(channel, async (records, key) => {
@@ -1664,7 +1669,7 @@ async function startComputerPeer() {
 					groupAccepted = true;
 					connection.send({ type: 'license-accepted', today, creationId: message.creationId, events });
 				} catch (error) {
-					if (!fromQr && error.message !== DEMO_EXPIRED_MESSAGE) trigger_error(error);
+					if (!fromQr && error.message !== DEMO_EXPIRED_MESSAGE && error.message !== CHANNEL_LICENSE_REQUIRED_MESSAGE) trigger_error(error);
 					finish(error);
 					closeConnection(connection);
 				}
