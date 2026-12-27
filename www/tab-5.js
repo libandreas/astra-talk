@@ -7,7 +7,7 @@ const CHANNEL_LICENSE_REQUIRED_MESSAGE = 'A channel license is required.';
 const CHANNEL_CHECK_INTERVAL = 24 * 60 * 60 * 1000;
 
 // Local preview only. Disable this flag to skip the demo expiry screen.
-const PREVIEW_DEMO_EXPIRED = true;
+const PREVIEW_DEMO_EXPIRED = false;
 if (PREVIEW_DEMO_EXPIRED && /^(?:localhost|.*\.localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
 	window.addEventListener('load', () => {
 		setTimeout(() => document.dispatchEvent(new Event('preview-demo-expired')), 2000);
@@ -313,12 +313,23 @@ function updateChannelStatus(record, error = '') {
 		demo && !demoIsActive(Date.parse(license.sentAt)) ? DEMO_EXPIRED_MESSAGE : '');
 	if (record.error) {
 		document.dispatchEvent(new CustomEvent('channel-paused', { detail: today }));
-		if (activeChatSessionId === today) document.dispatchEvent(new CustomEvent('license-required', { detail: today }));
 	} else {
 		const due = (demo ? Date.parse(license.sentAt) : record.verifiedAt) + CHANNEL_CHECK_INTERVAL;
 		record.timer = setTimeout(() => refreshChannelLicense(today), Math.max(1, due - Date.now()));
 	}
 	document.dispatchEvent(new CustomEvent('channel-license-changed', { detail: today }));
+}
+
+async function canSendChannelMessage(today) {
+	try {
+		await ensureChannelLicense(today);
+		return activeChatSessionId === today;
+	} catch (error) {
+		const record = channelRecords.get(today);
+		if (!record || !record.error || record.error !== error.message) throw error;
+		if (activeChatSessionId === today) document.dispatchEvent(new CustomEvent('license-required', { detail: today }));
+		return false;
+	}
 }
 
 async function refreshChannelLicense(today) {
@@ -341,12 +352,13 @@ async function ensureChannelLicense(today) {
 	const age = Date.now() - record.verifiedAt;
 	if (!record.error && age >= 0 && age < CHANNEL_CHECK_INTERVAL) return;
 	if (!record.checking) {
-		record.checking = verifyChannelKey(event.licenseKey).then(() => {
-			if (record.license !== event) return;
+		record.checking = verifyChannelKey(event.licenseKey).then(async () => {
+			if (channelRecords.get(today) !== record || record.license !== event) return;
 			const resume = !!record.error;
 			record.verifiedAt = Date.now();
 			updateChannelStatus(record);
 			if (resume) document.dispatchEvent(new CustomEvent('channel-upgraded', { detail: today }));
+			await saveChannelMetadata(record).catch(trigger_error);
 		}, error => {
 			if (record.license !== event) return;
 			updateChannelStatus(record, error.message);
@@ -399,7 +411,8 @@ document.addEventListener('DOMContentLoaded', () => {
 		input.disabled = button.disabled = !record;
 		const status = document.getElementById('license-key-status');
 		status.textContent = record?.error === DEMO_EXPIRED_MESSAGE ? 'Demo expired' :
-			record?.error || (!key ? 'No active license.' : key === DEMO_LICENSE_KEY ? 'Demo active' : 'Valid license');
+			!key && (!record?.error || record.error === CHANNEL_LICENSE_REQUIRED_MESSAGE) ? 'No license key entered.' :
+			record.error || (key === DEMO_LICENSE_KEY ? 'Demo active' : 'Valid license');
 	}
 	document.addEventListener('active-group-changed', refresh);
 	document.addEventListener('channel-license-changed', ({ detail }) => {
@@ -410,6 +423,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		button.disabled = input.readOnly = true;
 		try {
 			await activateChannelLicense(today, input.value);
+			if (activeChatSessionId === today) closeSettingsPanelUI();
 			trigger_correct('Channel license activated.');
 		} catch (error) {
 			trigger_error(error);

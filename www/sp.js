@@ -440,8 +440,7 @@ async function handlePreChatSubmit({ userInput, position }) {
 	if (!content.some(part => part.type === 'attachment' || part.text.trim())) return;
 	const sessionId = await ensureActiveChatSession();
 	if (!sessionId) return;
-	await ensureChannelLicense(sessionId);
-	if (activeChatSessionId !== sessionId) return;
+	if (!await canSendChannelMessage(sessionId)) return;
 	await sendChannelContent(sessionId, content, undefined, position);
 	userInput.replaceChildren();
 	userInput.dispatchEvent(new Event('input'));

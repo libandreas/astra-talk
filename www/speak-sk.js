@@ -164,8 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			const [channelId, peerId] = await Promise.all([ensureActiveChatSession(), localPeerId]);
 			if (active !== session) return;
 			session.channelId = channelId;
-			if (channelId) await ensureChannelLicense(channelId);
-			if (!channelId || activeChatSessionId !== channelId) {
+			if (!channelId || !await canSendChannelMessage(channelId)) {
 				if (active === session) await finish(session, false);
 				return;
 			}

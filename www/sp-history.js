@@ -32,9 +32,19 @@ function channelFileId(today) {
 	return today;
 }
 
+async function saveChannelMetadata(record) {
+	const { today, creationId, creatorId, createdAt, license, verifiedAt } = record;
+	const metadata = { today, creationId, creatorId, createdAt };
+	if (license && license.licenseKey !== DEMO_LICENSE_KEY && verifiedAt && !record.error) {
+		metadata.verifiedLicenseEventId = license.id;
+		metadata.verifiedAt = verifiedAt;
+	}
+	await setStorageData(`.skia/channels/${channelFileId(today)}.json`, metadata);
+}
+
 async function rememberChannel(record) {
-	const { today, creationId, creatorId, createdAt } = record;
-	await setStorageData(`.skia/channels/${channelFileId(today)}.json`, { today, creationId, creatorId, createdAt });
+	const { today } = record;
+	await saveChannelMetadata(record);
 	clearTimeout(channelRecords.get(today)?.timer);
 	channelRecords.set(today, record);
 	updateChannelStatus(record);
@@ -165,9 +175,13 @@ async function getStoredChatSessionIds() {
 			if (!channelRecords.has(record.today)) {
 				const { today, creationId, creatorId, createdAt } = record;
 				const license = latestLicense(typeof stored === 'string' ? JSON.parse(stored) : stored);
-				const current = { today, creationId, creatorId, createdAt, license, verifiedAt: 0 };
+				const verifiedAt = license?.id && license.id === record.verifiedLicenseEventId &&
+					license.licenseKey !== DEMO_LICENSE_KEY && Number.isSafeInteger(record.verifiedAt) &&
+					record.verifiedAt <= Date.now() && record.verifiedAt > Date.now() - CHANNEL_CHECK_INTERVAL
+					? record.verifiedAt : 0;
+				const current = { today, creationId, creatorId, createdAt, license, verifiedAt };
 				channelRecords.set(today, current);
-				if (!license || license.licenseKey === DEMO_LICENSE_KEY) updateChannelStatus(current);
+				if (verifiedAt || !license || license.licenseKey === DEMO_LICENSE_KEY) updateChannelStatus(current);
 			}
 			sessions.push(record);
 		} catch (error) {

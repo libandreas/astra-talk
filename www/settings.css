@@ -140,6 +140,10 @@
 	outline: none;
 }
 
+#activate-channel-license {
+	width: 100%;
+}
+
 .button-row {
 	
 	gap: 10px;

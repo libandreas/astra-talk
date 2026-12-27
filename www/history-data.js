@@ -219,8 +219,9 @@ async function syncConversation(today, received, prepareLocalChange) {
 			await setStorageData(key, messages);
 			if (changed) {
 				record.license = license;
-				record.verifiedAt = Date.now();
+				record.verifiedAt = error ? 0 : Date.now();
 				updateChannelStatus(record, error);
+				if (!error && license.licenseKey !== DEMO_LICENSE_KEY) await saveChannelMetadata(record).catch(trigger_error);
 				if (!record.error) document.dispatchEvent(new CustomEvent('channel-upgraded', { detail: today }));
 			}
 			if (added.some(entry => entry.role === 'position' || entry.position || entry.role === 'location-sharing')) {

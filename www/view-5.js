@@ -632,7 +632,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 		document.getElementById('channel-license-note').hidden = !expired;
 		enterLicense.hidden = !expired;
 		submitName.hidden = expired;
-		closePrompt.hidden = creating || expired;
+		closePrompt.hidden = creating;
 		submitName.textContent = creating ? '🛸 Start' : 'Save name';
 		submitName.disabled = false;
 		errorText.hidden = true;
@@ -684,10 +684,6 @@ document.addEventListener('DOMContentLoaded', async function () {
 		document.getElementById('license-key-input').focus({ preventScroll: true });
 	});
 
-	new MutationObserver(() => {
-		if (expiredChannel && !isPanelOpen(settings)) showLicensePrompt(expiredChannel).catch(trigger_error);
-	}).observe(settings, { attributes: true, attributeFilter: ['class'] });
-
 	document.addEventListener('license-required', ({ detail }) => showLicensePrompt(detail).catch(trigger_error));
 	document.addEventListener('channel-upgraded', ({ detail }) => {
 		if (expiredChannel !== detail) return;
@@ -716,12 +712,13 @@ document.addEventListener('DOMContentLoaded', async function () {
 		if (activeChatSessionId) dialog.close();
 	});
 	dialog.addEventListener('cancel', event => {
-		if (!previewing && (!activeChatSessionId || expiredChannel)) event.preventDefault();
+		if (!previewing && !activeChatSessionId) event.preventDefault();
 	});
 	dialog.addEventListener('keydown', event => {
 		if (event.key === 'Escape') event.stopPropagation();
 	});
 	dialog.addEventListener('close', () => {
+		if (!dialog.open) expiredChannel = '';
 		if (dialog.open || !caret || !composer.contains(caret.commonAncestorContainer)) return;
 		composer.focus({ preventScroll: true });
 		const selection = window.getSelection();
@@ -779,8 +776,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 			channel.profile = profile;
 			username.value = profile.displayName ?? '';
 			save.disabled = submitName.disabled = false;
-			if (licenseBlocked(channelRecords.get(today))) await showLicensePrompt(today);
-			else showNamePrompt();
+			showNamePrompt();
 		} catch (error) {
 			trigger_error(error);
 		}
