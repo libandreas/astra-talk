@@ -9,9 +9,13 @@
 	<meta charset="UTF-8">
 	<script>
 		const initialChannelInvitation = new URLSearchParams(location.search).has('pd') ? new URL(location.href) : null;
-		if (initialChannelInvitation) {
+		let initialChannelLicense = initialChannelInvitation ? '' : new URLSearchParams(location.search).get('ls')?.trim() || '';
+		if (initialChannelInvitation || new URLSearchParams(location.search).has('ls')) {
 			const cleanUrl = new URL(location.href);
-			for (const key of ['pd', 'today', 'tk']) cleanUrl.searchParams.delete(key);
+			cleanUrl.searchParams.delete('ls');
+			if (initialChannelInvitation) {
+				for (const key of ['pd', 'today', 'tk']) cleanUrl.searchParams.delete(key);
+			}
 			history.replaceState(history.state, '', cleanUrl);
 		}
 	</script>

@@ -108,6 +108,11 @@ async function initializeActiveChatSession() {
 	const storedSessionId = sessions.includes(last) ? last : sessions[0];
 	if (storedSessionId) {
 		await activateChatSession(storedSessionId);
+		if (initialChannelLicense) {
+			const key = initialChannelLicense;
+			initialChannelLicense = '';
+			await activateChannelLicense(storedSessionId, key).catch(trigger_error);
+		}
 		await setStorageData(CHAT_SESSION_STORAGE_VERSION_KEY, CHAT_SESSION_STORAGE_VERSION);
 		await trimStoredChatSessions();
 		console.log(`[ChatHistory] session-restored | sessionId=[private]`);

@@ -48,7 +48,7 @@ async function scanInvitations(version) {
 			const appUrl = new URL('index.html', window.location.href);
 			const params = url?.searchParams;
 			if (url?.origin === appUrl.origin && url.pathname === appUrl.pathname &&
-				/^[a-zA-Z0-9_-]+$/.test(params.get('pd') || '') && /^\d{14}$/.test(params.get('today') || '') && !params.has('ls') && params.get('tk')) {
+				/^[a-zA-Z0-9_-]+$/.test(params.get('pd') || '') && /^\d{14}$/.test(params.get('today') || '') && params.get('tk')) {
 				qrFrame.hidden = true;
 				cameraStatus.textContent = 'Connecting…';
 				qrConsole.info(`[QR] Code scanned | camera-5.js build=20261213.1 | opener=${Boolean(window.opener && !window.opener.closed)}`);

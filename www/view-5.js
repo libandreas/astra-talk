@@ -694,7 +694,13 @@ document.addEventListener('DOMContentLoaded', async function () {
 	});
 
 	document.addEventListener('channel-required', () => {
-		if (!dialog.open && !activeChatSessionId && !openingInvitation) openPrompt(true);
+		if (!dialog.open && !activeChatSessionId && !openingInvitation) {
+			openPrompt(true);
+			if (initialChannelLicense) {
+				licenseInput.value = initialChannelLicense;
+				initialChannelLicense = '';
+			}
+		}
 	});
 
 	function showNamePrompt() {

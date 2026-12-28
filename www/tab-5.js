@@ -377,8 +377,10 @@ async function activateChannelLicense(today, value) {
 	const { added } = await syncConversation(today, [], history => {
 		if (!history.length || record !== channelRecords.get(today) || activeChatSessionId !== today) throw new Error('Channel changed.');
 		const last = latestLicense(history);
+		if (last?.licenseKey === key && !record.error) return [];
 		return [makeLicenseEvent(record.creationId, peerId, key, Math.max(Date.now(), last ? Date.parse(last.sentAt) + 1 : 0))];
 	});
+	if (!added.length) return;
 	document.dispatchEvent(new CustomEvent('send-group-message', { detail: { type: 'history-merge', today, messages: added } }));
 }
 

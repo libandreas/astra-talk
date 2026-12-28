@@ -951,6 +951,10 @@ async function startComputerPeer() {
 			console.info(`[QR] Membership confirmed | active=[private] | target=[private]`);
 			await activateChatSession(today);
 			if (request !== invitation) return;
+			if (request.licenseKey) {
+				await activateChannelLicense(today, request.licenseKey).catch(trigger_error);
+				if (request !== invitation) return;
+			}
 			finishInvitation(request);
 			console.info(`[Connect] Channel active: channel=[private], peer=${remoteId}`);
 		} catch (error) {
@@ -1004,7 +1008,7 @@ async function startComputerPeer() {
 		const remoteId = params.get('pd');
 		const token = params.get('tk');
 		const today = params.get('today');
-		if (!remoteId || !/^[a-zA-Z0-9_-]+$/.test(remoteId) || !isValidChatSessionId(today) || params.has('ls') || !token) {
+		if (!remoteId || !/^[a-zA-Z0-9_-]+$/.test(remoteId) || !isValidChatSessionId(today) || !token) {
 			reject(new Error('Invalid channel invitation.'));
 			return;
 		}
@@ -1027,7 +1031,7 @@ async function startComputerPeer() {
 			return;
 		}
 		finishInvitation(invitation, new Error('Another invitation was opened.'));
-		const request = { remoteId, today, token, resolve, reject, startedAt: Date.now() };
+		const request = { remoteId, today, token, licenseKey: params.get('ls')?.trim(), resolve, reject, startedAt: Date.now() };
 		console.info(`[QR] Invitation received | active=[private] | target=[private] | remote=${remoteId}`);
 		invitation = request;
 		if (reject) request.timer = setTimeout(() => {
