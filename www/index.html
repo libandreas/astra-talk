@@ -8,15 +8,24 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta charset="UTF-8">
 	<script>
-		const initialChannelInvitation = new URLSearchParams(location.search).has('pd') ? new URL(location.href) : null;
-		let initialChannelLicense = initialChannelInvitation ? '' : new URLSearchParams(location.search).get('ls')?.trim() || '';
-		if (initialChannelInvitation || new URLSearchParams(location.search).has('ls')) {
-			const cleanUrl = new URL(location.href);
-			cleanUrl.searchParams.delete('ls');
-			if (initialChannelInvitation) {
-				for (const key of ['pd', 'today', 'tk']) cleanUrl.searchParams.delete(key);
+		let initialChannelInvitation = null;
+		let initialChannelLicense = '';
+		let requestedChannelId = '';
+		{
+			const url = new URL(location.href);
+			const params = url.searchParams;
+			// Invitations identify a remote peer. A setup QR supplies today + ls only;
+			// the device creating the channel keeps its own local peer identity.
+			if (params.has('pd') || params.has('tk')) {
+				initialChannelInvitation = new URL(url.href);
+			} else if (params.has('ls')) {
+				initialChannelLicense = params.get('ls').trim();
+				if (params.has('today')) requestedChannelId = params.get('today') || 'invalid';
 			}
-			history.replaceState(history.state, '', cleanUrl);
+			if (initialChannelInvitation || params.has('ls')) {
+				for (const key of ['pd', 'today', 'tk', 'ls']) params.delete(key);
+				history.replaceState(history.state, '', url);
+			}
 		}
 	</script>
 	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">

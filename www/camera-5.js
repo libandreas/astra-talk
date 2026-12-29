@@ -47,13 +47,21 @@ async function scanInvitations(version) {
 			try { url = new URL(result.text); } catch { url = null; }
 			const appUrl = new URL('index.html', window.location.href);
 			const params = url?.searchParams;
+			const setup = params && !params.has('pd') && !params.has('tk') && params.get('ls')?.trim();
 			if (url?.origin === appUrl.origin && url.pathname === appUrl.pathname &&
-				/^[a-zA-Z0-9_-]+$/.test(params.get('pd') || '') && /^\d{14}$/.test(params.get('today') || '') && params.get('tk')) {
+				/^\d{14}$/.test(params.get('today') || '') && (setup || (/^[a-zA-Z0-9_-]+$/.test(params.get('pd') || '') && params.get('tk')))) {
 				qrFrame.hidden = true;
 				cameraStatus.textContent = 'Connecting…';
 				qrConsole.info(`[QR] Code scanned | camera-5.js build=20261213.1 | opener=${Boolean(window.opener && !window.opener.closed)}`);
 				takePhotoButton.disabled = switchCameraButton.disabled = cameraLightButton.disabled = true;
 				try {
+					if (setup) {
+						if (!window.opener || window.opener.closed) throw new Error('Open the camera from the active connection window.');
+						appUrl.search = new URLSearchParams({ today: params.get('today'), ls: setup });
+						window.opener.location.assign(appUrl.href);
+						window.close();
+						return;
+					}
 					const detail = { url: url.href };
 					window.opener?.dispatchEvent(new CustomEvent('camera-invitation', { detail }));
 					qrConsole.info(`[QR] Invitation dispatched | handler=${Boolean(detail.connection)}`);

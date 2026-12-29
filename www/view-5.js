@@ -625,6 +625,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 		const description = document.getElementById('name-prompt-description');
 		description.textContent = expired
 			? 'Purchase a license or enter your existing license key to continue using this channel in Astra Talk.'
+			: creating && requestedChannelId ? 'Your license is included. Enter your name to start the new channel.'
 			: creating ? 'Enter a name and a valid license key to start a channel. Leave the license key empty to try the 24-hour demo.'
 				: 'Choose how other members see you in this channel.';
 		nameInput.disabled = nameInput.hidden = nameInput.labels[0].hidden = expired;
@@ -632,7 +633,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 		document.getElementById('channel-license-note').hidden = !expired;
 		enterLicense.hidden = !expired;
 		submitName.hidden = expired;
-		closePrompt.hidden = creating;
+		closePrompt.hidden = creating && !requestedChannelId;
 		submitName.textContent = creating ? '🛸 Start' : 'Save name';
 		submitName.disabled = false;
 		errorText.hidden = true;
@@ -698,7 +699,8 @@ document.addEventListener('DOMContentLoaded', async function () {
 			openPrompt(true);
 			if (initialChannelLicense) {
 				licenseInput.value = initialChannelLicense;
-				initialChannelLicense = '';
+				licenseInput.readOnly = Boolean(requestedChannelId);
+				if (!requestedChannelId) initialChannelLicense = '';
 			}
 		}
 	});
@@ -715,6 +717,14 @@ document.addEventListener('DOMContentLoaded', async function () {
 	}
 
 	closePrompt.addEventListener('click', () => {
+		if (requestedChannelId && !submitName.disabled) {
+			requestedChannelId = '';
+			initialChannelLicense = '';
+			licenseInput.readOnly = false;
+			dialog.close();
+			ensureActiveChatSession().then(() => reloadChatFromStorage()).catch(trigger_error);
+			return;
+		}
 		if (activeChatSessionId) dialog.close();
 	});
 	dialog.addEventListener('cancel', event => {
@@ -801,7 +811,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 			errorText.hidden = true;
 			try {
 				submitName.textContent = licenseInput.value.trim() ? 'Checking license…' : 'Starting demo…';
-				await createFirstChannel(nameInput.value, licenseInput.value);
+				await createLocalChannel(nameInput.value, licenseInput.value);
 				if (activeChatSessionId) await reloadChatFromStorage();
 			} catch (error) {
 				if (!dialog.open || expiredChannel) trigger_error(error);
@@ -810,7 +820,8 @@ document.addEventListener('DOMContentLoaded', async function () {
 					errorText.hidden = false;
 				}
 			} finally {
-				nameInput.readOnly = licenseInput.readOnly = false;
+				nameInput.readOnly = false;
+				licenseInput.readOnly = Boolean(requestedChannelId);
 				if (!licenseInput.disabled) submitName.textContent = label;
 				submitName.disabled = false;
 			}

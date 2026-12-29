@@ -72,15 +72,18 @@ async function activateChatSession(sessionId) {
 	else await ensureChannelLicense(sessionId).catch(trigger_error);
 }
 
-async function createFirstChannel(name, licenseKey) {
+async function createLocalChannel(name, licenseKey) {
 	if (!name.trim()) throw new Error('Enter a name.');
 	await navigator.locks.request('initialize-active-chat-session', async () => {
 		if (activeChatSessionId || openingInvitation) return;
-		const [existing] = await getStoredChatSessionIds();
-		if (existing) return activateChatSession(existing);
+		const sessions = await getStoredChatSessionIds();
+		if (!requestedChannelId && sessions.length) return activateChatSession(sessions[0]);
+		if (requestedChannelId && (channelRecords.has(requestedChannelId) || await chatSessionExists(requestedChannelId))) {
+			throw new Error('This channel ID is already in use. Reopen the setup link.');
+		}
 
-		const key = licenseKey.trim() ? await verifyChannelKey(licenseKey) : DEMO_LICENSE_KEY;
-		const sessionId = await createUniqueChatSessionId();
+		const key = requestedChannelId || licenseKey.trim() ? await verifyChannelKey(licenseKey) : DEMO_LICENSE_KEY;
+		const sessionId = requestedChannelId || await createUniqueChatSessionId();
 		try {
 			await savePersonalProfile(sessionId, name);
 			const creation = await makeMembershipEvent('created', sessionId);
@@ -95,6 +98,8 @@ async function createFirstChannel(name, licenseKey) {
 			forgetChannel(sessionId);
 			throw error;
 		}
+		requestedChannelId = '';
+		initialChannelLicense = '';
 		selectChatSession(sessionId);
 		document.dispatchEvent(new CustomEvent('channel-storage-created', { detail: sessionId }));
 		await setStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY, sessionId);
@@ -104,6 +109,22 @@ async function createFirstChannel(name, licenseKey) {
 async function initializeActiveChatSession() {
 	if (openingInvitation) return '';
 	const sessions = await getStoredChatSessionIds();
+	if (requestedChannelId) {
+		const today = requestedChannelId;
+		const key = normalizeLicenseKeyValue(initialChannelLicense);
+		if (isValidChatSessionId(today) && key && !channelRecords.has(today) && !await chatSessionExists(today)) {
+			document.dispatchEvent(new Event('channel-required'));
+			return '';
+		}
+		// Rescanning a setup link must never replace a different channel or its license.
+		requestedChannelId = '';
+		initialChannelLicense = '';
+		if (key && channelRecords.get(today)?.license?.licenseKey === key) {
+			await activateChatSession(today);
+			return today;
+		}
+		trigger_error('Invalid setup link or channel ID already in use.');
+	}
 	const last = await getStorageData(ACTIVE_CHAT_SESSION_STORAGE_KEY);
 	const storedSessionId = sessions.includes(last) ? last : sessions[0];
 	if (storedSessionId) {
